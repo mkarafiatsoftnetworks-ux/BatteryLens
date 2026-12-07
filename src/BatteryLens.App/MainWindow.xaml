@@ -1,0 +1,914 @@
+<Window x:Class="BatteryLens.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:BatteryLens.App.Controls"
+        Title="BatteryLens"
+        Width="1240" Height="880" MinWidth="780" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Icon="/Assets/app.ico"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontSize="14"
+        Typography.NumeralAlignment="Tabular"
+        Background="{DynamicResource Nord.WindowBackground}"
+        Foreground="{DynamicResource Nord.Text}">
+
+    <!-- Swiss Grid on Nord slate: one flat ground, two panels, big plain numbers, hairline rules.
+         Frost (accent) marks selection and group headers only; Aurora colours mark health and state,
+         always next to the word. Colours come from Themes/NordDark.xaml or NordLight.xaml, which the
+         code-behind merges into these resources. -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+        <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+        <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <Style x:Key="FocusRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-2" RadiusX="7" RadiusY="7" StrokeThickness="2" SnapsToDevicePixels="True"
+                                   Stroke="{DynamicResource FocusStrokeColorOuterBrush}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Command buttons: flat slate, 6px corners -->
+        <Style x:Key="NordButton" TargetType="ButtonBase">
+            <Setter Property="Background" Value="{DynamicResource Nord.Button}" />
+            <Setter Property="Foreground" Value="{DynamicResource Nord.TextStrong}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Nord.ButtonBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <Grid>
+                                <!-- Hover is a light veil that fades in, so it works on slate and Frost buttons alike -->
+                                <Border x:Name="Hover" CornerRadius="5" Background="{DynamicResource Nord.Hover}" Opacity="0" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                            <Trigger Property="ToggleButton.IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nord.Selected}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Nord.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource NordButton}" />
+        <Style TargetType="ToggleButton" BasedOn="{StaticResource NordButton}" />
+
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource NordButton}">
+            <Setter Property="Background" Value="{DynamicResource Nord.Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource Nord.OnAccent}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Nord.Accent}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="ButtonBase" BasedOn="{StaticResource NordButton}">
+            <Setter Property="FontFamily" Value="{StaticResource Icons}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Padding" Value="11,9" />
+        </Style>
+
+        <Style x:Key="Shortcut" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Nord.Panel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Nord.PanelBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+
+        <Style x:Key="Kicker" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+        </Style>
+
+        <Style x:Key="Muted" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+        </Style>
+
+        <Style x:Key="BigFigure" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}" />
+            <Setter Property="FontSize" Value="40" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Nord.TextStrong}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <!-- Health: the word Good / Fair / Replace is always shown; colour only reinforces it -->
+        <Style x:Key="HealthColour" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Good">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Good}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Fair">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Fair}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Worn">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Worn}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthPercent}" Value="{x:Null}">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="HealthBigFigure" TargetType="TextBlock" BasedOn="{StaticResource BigFigure}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Good">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Good}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Fair">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Fair}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthLevel}" Value="Worn">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Worn}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HealthPercent}" Value="{x:Null}">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Charging state: battery icon + word + colour together -->
+        <Style x:Key="StateColour" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKind}" Value="Charging">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Good}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKind}" Value="FullyCharged">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Good}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKind}" Value="Discharging">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Fair}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsCritical}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Nord.Worn}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="StateLine">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource StateColour}" FontFamily="{StaticResource Icons}" FontSize="15"
+                           Text="{Binding StateGlyph}" Margin="0,2,6,0" VerticalAlignment="Top" />
+                <TextBlock DockPanel.Dock="Bottom" Text="Stale reading" FontWeight="SemiBold" Foreground="{DynamicResource Nord.Fair}"
+                           Visibility="{Binding IsStale, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Style="{StaticResource StateColour}" Text="{Binding StateText}" TextWrapping="Wrap" />
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- Sidebar selection: soft Frost fill and a Frost bar on the left; hover is lighter -->
+        <Style x:Key="CardItem" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="20,14,14,14" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="Hover" CornerRadius="8" Background="{DynamicResource Nord.Hover}" Opacity="0" />
+                                <!-- A battery that just connected (a docked base) is outlined in Frost, fading out -->
+                                <Border x:Name="Glow" CornerRadius="8" BorderThickness="1.5" BorderBrush="{DynamicResource Nord.Accent}" Opacity="0" />
+                                <Border x:Name="Bar" Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,10"
+                                        Background="{DynamicResource Nord.Accent}" Visibility="Collapsed" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nord.Selected}" />
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding JustConnected}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity">
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.15" Value="1" />
+                                                <LinearDoubleKeyFrame KeyTime="0:0:0.9" Value="1" />
+                                                <EasingDoubleKeyFrame KeyTime="0:0:1.8" Value="0">
+                                                    <EasingDoubleKeyFrame.EasingFunction>
+                                                        <ExponentialEase EasingMode="EaseOut" Exponent="3" />
+                                                    </EasingDoubleKeyFrame.EasingFunction>
+                                                </EasingDoubleKeyFrame>
+                                            </DoubleAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="BatteryCard">
+            <StackPanel>
+                <TextBlock Text="{Binding Label}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
+                <TextBlock Text="{Binding SerialText}" FontSize="13" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,10" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" MinWidth="96" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding ChargeText}" FontFamily="{StaticResource Display}" FontSize="21" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Nord.TextStrong}" />
+                        <TextBlock Text="Charge" FontSize="13" Style="{StaticResource Kicker}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding HealthBig}" FontFamily="{StaticResource Display}" FontSize="21" FontWeight="SemiBold"
+                                   Style="{StaticResource HealthColour}" />
+                        <TextBlock FontSize="13" Style="{StaticResource Kicker}">
+                            <Run Text="Health · " /><Run Text="{Binding HealthWord, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StateLine}" Margin="0,10,0,0" TextElement.FontSize="13" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Detail table rows: hairline under each, hover lighter than selection -->
+        <Style x:Key="RowItem" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="10,0,4,0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderThickness="0,0,0,1"
+                                BorderBrush="{DynamicResource Nord.Rule}" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="Hover" Background="{DynamicResource Nord.Hover}" Opacity="0" />
+                                <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,5"
+                                        Background="{DynamicResource Nord.Accent}" Visibility="Collapsed" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nord.Selected}" />
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="DetailRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" MinWidth="150" SharedSizeGroup="DetailLabel" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center" Background="Transparent"
+                            ToolTip="{Binding Help}" ToolTipService.IsEnabled="{Binding HasHelp}">
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" />
+                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource Icons}" FontSize="11" Margin="6,1,0,0" Foreground="{DynamicResource Nord.Faint}" VerticalAlignment="Center"
+                               Visibility="{Binding HasHelp, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+
+                <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,6">
+                    <TextBlock x:Name="ValueText" Text="{Binding Value}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.TextStrong}" />
+                    <TextBlock Text="   Stale" FontWeight="SemiBold" Foreground="{DynamicResource Nord.Fair}"
+                               Visibility="{Binding IsStale, Converter={StaticResource BoolToVisibility}}" />
+                </WrapPanel>
+
+                <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" FontSize="12" Padding="10,2" Margin="8,0,0,0"
+                        Focusable="False" IsTabStop="False" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        ToolTip="Copy this value (Ctrl+C)" AutomationProperties.Name="Copy value"
+                        Command="{Binding DataContext.CopyValueCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        CommandParameter="{Binding}" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsMono}" Value="True">
+                    <Setter TargetName="ValueText" Property="FontFamily" Value="{StaticResource Mono}" />
+                    <Setter TargetName="ValueText" Property="FontSize" Value="13" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                    <Setter TargetName="ValueText" Property="Foreground" Value="{DynamicResource Nord.Faint}" />
+                    <Setter TargetName="ValueText" Property="FontStyle" Value="Italic" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="CopyButton" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="CopyButton" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsCopied}" Value="True">
+                    <Setter TargetName="CopyButton" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="CopyButton" Property="Content" Value="Copied" />
+                    <Setter TargetName="CopyButton" Property="BorderBrush" Value="{DynamicResource Nord.Good}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <GroupStyle x:Key="TableGroup">
+            <GroupStyle.HeaderTemplate>
+                <DataTemplate>
+                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Nord.RuleStrong}" Margin="0,18,0,0" Padding="10,0,0,7">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Nord.Accent}" />
+                    </Border>
+                </DataTemplate>
+            </GroupStyle.HeaderTemplate>
+        </GroupStyle>
+
+        <Style x:Key="TableList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ItemTemplate" Value="{StaticResource DetailRow}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource RowItem}" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <ItemsPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ItemsPanelTemplate x:Key="OneRow">
+            <UniformGrid Rows="1" />
+        </ItemsPanelTemplate>
+
+        <Style x:Key="Popup" TargetType="Border" BasedOn="{StaticResource Panel}">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="Padding" Value="20,16" />
+            <Setter Property="Margin" Value="0,6,8,12" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35" />
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+        <KeyBinding Key="C" Modifiers="Ctrl+Shift" Command="{Binding CopyDetailsCommand}" />
+        <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding SaveReportCommand}" />
+    </Window.InputBindings>
+
+    <Grid x:Name="Root" Margin="20,12,20,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Command bar -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
+            <ToggleButton x:Name="HelpToggle" DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource IconButton}" Content="&#xE897;"
+                          Margin="8,0,0,0" ToolTip="About BatteryLens and what the figures mean" AutomationProperties.Name="About and help" />
+            <ToggleButton x:Name="SettingsToggle" DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource IconButton}" Content="&#xE713;"
+                          Margin="8,0,0,0" ToolTip="Theme and data source" AutomationProperties.Name="Settings" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,11,0,0">
+                <Ellipse x:Name="LiveDot" Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center"
+                         Tag="{Binding LastUpdatedText, NotifyOnTargetUpdated=True}">
+                    <Ellipse.Triggers>
+                        <EventTrigger RoutedEvent="Binding.TargetUpdated">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.25" To="1" Duration="0:0:0.7" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Ellipse.Triggers>
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{DynamicResource Nord.Good}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                    <Setter Property="Fill" Value="{DynamicResource Nord.Faint}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDataStale}" Value="True">
+                                    <Setter Property="Fill" Value="{DynamicResource Nord.Fair}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Text="{Binding LiveText}" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock Text="  ·  refreshing…" Style="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center"
+                           Visibility="{Binding IsRefreshing, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+
+            <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                <Button Style="{StaticResource PrimaryButton}" Command="{Binding RefreshCommand}" Margin="0,0,8,6"
+                        ToolTip="Read all batteries now" AutomationProperties.Name="Refresh">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE72C;" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Center"
+                                   RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform>
+                                <RotateTransform />
+                            </TextBlock.RenderTransform>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsRefreshing}" Value="True" />
+                                                <Condition Binding="{Binding Source={x:Static c:Motion.AnimationsOn}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <MultiDataTrigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                         From="0" To="360" Duration="0:0:0.6">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <ExponentialEase EasingMode="EaseOut" Exponent="4" />
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </MultiDataTrigger.EnterActions>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <AccessText Text="_Refresh" VerticalAlignment="Center" />
+                        <TextBlock Text="F5" Style="{StaticResource Shortcut}" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding CopyDetailsCommand}" Margin="0,0,8,6"
+                        ToolTip="Copy every reading of the selected battery as text (Ctrl+Shift+C)"
+                        AutomationProperties.Name="Copy details of the selected battery">
+                    <AccessText Text="_Copy details" />
+                </Button>
+                <Button Command="{Binding SaveReportCommand}" Margin="0,0,8,6"
+                        ToolTip="Save every battery's readings as a text, CSV or HTML file, for example to attach to a repair ticket"
+                        AutomationProperties.Name="Save report">
+                    <StackPanel Orientation="Horizontal">
+                        <AccessText Text="_Save report" VerticalAlignment="Center" />
+                        <TextBlock Text="Ctrl+S" Style="{StaticResource Shortcut}" />
+                    </StackPanel>
+                </Button>
+                <ToggleButton IsChecked="{Binding IsComparing}" IsEnabled="{Binding CanCompare}" Margin="0,0,16,6"
+                              ToolTip="Show all batteries side by side, one column each; rows whose values differ are marked"
+                              AutomationProperties.Name="Compare batteries">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8AB;" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Center" />
+                        <AccessText Text="Co_mpare" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                    <Label Content="_Auto-refresh" Target="{Binding ElementName=IntervalBox}" VerticalAlignment="Center" Padding="0,0,8,0"
+                           Foreground="{DynamicResource Nord.Muted}" />
+                    <ComboBox x:Name="IntervalBox" ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}"
+                              DisplayMemberPath="Title" MinWidth="120" AutomationProperties.Name="Auto-refresh interval" />
+                </StackPanel>
+                <Button Command="{Binding PauseCommand}" Margin="0,0,8,6"
+                        ToolTip="Hold the values still while you read or type them. F5 still refreshes."
+                        AutomationProperties.Name="{Binding PauseText}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="{StaticResource Icons}" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#xE769;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                            <Setter Property="Text" Value="&#xE768;" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding PauseText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </DockPanel>
+
+        <!-- Settings popup -->
+        <Popup Grid.Row="0" PlacementTarget="{Binding ElementName=SettingsToggle}" Placement="Bottom" HorizontalOffset="-260"
+               IsOpen="{Binding IsChecked, ElementName=SettingsToggle}" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+               Opened="OnPopupOpened" Closed="OnPopupClosed" KeyDown="OnPopupKeyDown" Tag="{Binding ElementName=SettingsToggle}">
+            <Border Style="{StaticResource Popup}" Width="320">
+                <StackPanel>
+                    <TextBlock Text="Settings" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" Margin="0,0,0,12" />
+                    <Label Content="_Theme" Target="{Binding ElementName=ThemeBox}" Padding="0,0,0,4" Foreground="{DynamicResource Nord.Muted}" />
+                    <ComboBox x:Name="ThemeBox" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+                              DisplayMemberPath="Title" AutomationProperties.Name="Theme" Margin="0,0,0,12" />
+                    <Label Content="_Data source" Target="{Binding ElementName=SourceBox}" Padding="0,0,0,4" Foreground="{DynamicResource Nord.Muted}" />
+                    <ComboBox x:Name="SourceBox" ItemsSource="{Binding DataSources}" SelectedItem="{Binding SelectedDataSource}"
+                              DisplayMemberPath="Title" AutomationProperties.Name="Data source" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Style="{StaticResource Muted}" Margin="0,8,0,0"
+                               Text="Simulated sources show made-up batteries for trying the app. They are always marked as simulated." />
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- About / help popup -->
+        <Popup Grid.Row="0" PlacementTarget="{Binding ElementName=HelpToggle}" Placement="Bottom" HorizontalOffset="-380"
+               IsOpen="{Binding IsChecked, ElementName=HelpToggle}" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+               Opened="OnPopupOpened" Closed="OnPopupClosed" KeyDown="OnPopupKeyDown" Tag="{Binding ElementName=HelpToggle}">
+            <Border Style="{StaticResource Popup}" Width="440">
+                <StackPanel TextElement.FontSize="13">
+                    <TextBlock Text="BatteryLens 1.0.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
+                    <TextBlock Text="Open-source battery viewer for Windows. MIT License." Style="{StaticResource Muted}" Margin="0,2,0,12" />
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run Text="Battery health" FontWeight="SemiBold" /><Run Text=" is full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. It is not the current charge." />
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run Text="Good, Fair, Replace" FontWeight="SemiBold" /><Run Text=" are BatteryLens's rule, not a manufacturer standard: Good is 80 % and up, Fair 75 to 80 %, and below 75 % the battery needs to be replaced." />
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run Text="Design capacity" FontWeight="SemiBold" /><Run Text=" is what the pack held when new. " /><Run Text="Wear" FontWeight="SemiBold" /><Run Text=" is the share of it that is lost." />
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,12">
+                        <Run Text="Capacity ruler:" FontWeight="SemiBold" /><Run Text=" one scale from zero to the design capacity. The light fill is the charge now, the darker fill the full-charge capacity, and the hatched part is capacity the battery has lost." />
+                    </TextBlock>
+                    <TextBlock Text="Shortcuts" FontWeight="SemiBold" Foreground="{DynamicResource Nord.Accent}" Margin="0,0,0,4" />
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="F5 refresh · Ctrl+C copy the selected value · Ctrl+Shift+C copy all details · Ctrl+S save report" />
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- Simulation banner: always visible while the data is not real -->
+        <Border Grid.Row="1" Margin="0,0,0,12" Padding="16,8" CornerRadius="8" BorderThickness="1"
+                BorderBrush="{DynamicResource Nord.CautionBorder}" Background="{DynamicResource Nord.CautionBack}"
+                Visibility="{Binding IsSimulated, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ItemsControl ItemsSource="{Binding SimSlots}" IsTabStop="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" Margin="8,0,0,0"
+                                        Padding="10,3" FontSize="13" AutomationProperties.Name="{Binding ToggleText}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <CheckBox Content="Slow reads (4 s)" IsChecked="{Binding SlowReads}" VerticalAlignment="Center" Margin="12,0,0,0"
+                              Foreground="{DynamicResource Nord.CautionText}" FontSize="13"
+                              ToolTip="Each refresh takes four seconds, so you can detach a battery while a refresh is running" />
+                </StackPanel>
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nord.CautionText}">
+                    <Run Text="Simulated data." FontWeight="Bold" Foreground="{DynamicResource Nord.Fair}" />
+                    <Run Text="{Binding SimulationBanner, Mode=OneWay}" /><Run Text=". These are not readings from a real battery." />
+                </TextBlock>
+            </DockPanel>
+        </Border>
+
+        <!-- Main content -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Battery list -->
+            <Border Grid.Column="0" Style="{StaticResource Panel}" Margin="0,0,16,0"
+                    Visibility="{Binding HasBatteries, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="20,16,20,10">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Kicker}"
+                                   Text="{Binding Batteries.Count, StringFormat={}{0} found}" />
+                        <TextBlock Text="Batteries" Style="{StaticResource Kicker}" />
+                    </DockPanel>
+
+                    <!-- Windows' single figure across all batteries, kept apart from per-battery readings -->
+                    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nord.Rule}" Padding="20,14,20,16"
+                            ToolTip="The single charge figure Windows shows in the taskbar. It combines all batteries and is not a health reading.">
+                        <StackPanel>
+                            <TextBlock Text="Windows overall charge, all batteries" Style="{StaticResource Kicker}" />
+                            <TextBlock Text="{Binding SystemChargeText}" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0"
+                                       Foreground="{DynamicResource Nord.TextStrong}" />
+                        </StackPanel>
+                    </Border>
+
+                    <ListBox x:Name="BatteryList" ItemsSource="{Binding Batteries}" SelectedItem="{Binding SelectedBattery, Mode=TwoWay}"
+                             ItemTemplate="{StaticResource BatteryCard}" ItemContainerStyle="{StaticResource CardItem}"
+                             Background="Transparent" BorderThickness="0" Padding="10,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Batteries" />
+                </DockPanel>
+            </Border>
+
+            <!-- Details panel -->
+            <Border Grid.Column="1" Style="{StaticResource Panel}"
+                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Margin="32,24,32,24">
+
+                        <!-- Title, identity line, serial -->
+                        <DockPanel Margin="0,0,0,18" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <TextBlock Text="Serial" Style="{StaticResource Kicker}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBlock Text="{Binding SelectedSerial}" FontFamily="{StaticResource Mono}" FontSize="16"
+                                           Foreground="{DynamicResource Nord.TextStrong}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <Button Command="{Binding CopySerialCommand}" Padding="12,5" MinWidth="86"
+                                        ToolTip="Copy the serial number" AutomationProperties.Name="Copy serial number">
+                                    <Grid>
+                                        <TextBlock Text="Copy" HorizontalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSerialCopied}" Value="True">
+                                                            <Setter Property="Visibility" Value="Hidden" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                                    Visibility="{Binding IsSerialCopied, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE73E;" FontSize="12" Margin="0,2,6,0"
+                                                       Foreground="{DynamicResource Nord.Good}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Copied" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{Binding SelectedTitle}" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Nord.TextStrong}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SelectedSubtitle}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource Nord.Rule}" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}" />
+
+                        <Border Margin="0,14,0,0" Padding="14,8" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{DynamicResource Nord.CautionBorder}" Background="{DynamicResource Nord.CautionBack}"
+                                Visibility="{Binding IsSelectedStale, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding SelectedStaleText}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.CautionText}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </Border>
+
+                        <!-- Single battery: hero figures, capacity ruler, two-column table -->
+                        <StackPanel x:Name="DetailsBody" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}">
+                            <Grid DataContext="{Binding SelectedBattery}" Margin="0,20,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="5*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="3*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="3*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Margin="0,0,28,0">
+                                    <TextBlock Style="{StaticResource Kicker}" Background="Transparent"
+                                               ToolTip="Full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. Not the current charge.">
+                                        <Run Text="Battery health " /><Run Text="&#xE946;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{DynamicResource Nord.Faint}" />
+                                    </TextBlock>
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding HealthBig}" Style="{StaticResource HealthBigFigure}" />
+                                        <TextBlock Text="{Binding HealthWord}" Style="{StaticResource HealthColour}" FontSize="17" FontWeight="SemiBold"
+                                                   VerticalAlignment="Bottom" Margin="8,0,0,9" />
+                                    </StackPanel>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding HealthSentence}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.Text}" />
+                                    <c:HealthRamp Percent="{Binding HealthPercent}" Margin="0,12,0,0" MaxWidth="460" HorizontalAlignment="Stretch"
+                                                  WornBrush="{DynamicResource Nord.RampWorn}" FairBrush="{DynamicResource Nord.RampFair}"
+                                                  GoodBrush="{DynamicResource Nord.RampGood}" MarkerBrush="{DynamicResource Nord.TextStrong}"
+                                                  MutedBrush="{DynamicResource Nord.Muted}" />
+                                </StackPanel>
+
+                                <Border Grid.Column="1" Width="1" Background="{DynamicResource Nord.Rule}" />
+
+                                <StackPanel Grid.Column="2" Margin="28,0">
+                                    <TextBlock Text="Charge now" Style="{StaticResource Kicker}" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding ChargeText}" Style="{StaticResource BigFigure}" /></Viewbox>
+                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StateLine}" />
+                                </StackPanel>
+
+                                <Border Grid.Column="3" Width="1" Background="{DynamicResource Nord.Rule}" />
+
+                                <StackPanel Grid.Column="4" Margin="28,0,0,0">
+                                    <TextBlock Text="Charge cycles" Style="{StaticResource Kicker}" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding CyclesBig}" Style="{StaticResource BigFigure}" /></Viewbox>
+                                    <TextBlock Text="{Binding CyclesCaption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+
+                            <c:CapacityRuler DataContext="{Binding SelectedBattery}" Margin="0,28,0,0"
+                                             Design="{Binding DesignCapacity}" Full="{Binding FullCapacity}" Remaining="{Binding RemainingCapacity}"
+                                             Unit="{Binding CapacityUnit}"
+                                             TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
+                                             FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
+                                             StrongBrush="{DynamicResource Nord.TextStrong}" MutedBrush="{DynamicResource Nord.Muted}" />
+
+                            <Grid x:Name="Tables" Margin="0,8,0,0" Grid.IsSharedSizeScope="True">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition x:Name="TableGap" Width="40" />
+                                    <ColumnDefinition x:Name="TableRightColumn" Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <ListBox x:Name="LeftTable" Style="{StaticResource TableList}" AutomationProperties.Name="Identity and condition">
+                                    <ListBox.GroupStyle>
+                                        <StaticResource ResourceKey="TableGroup" />
+                                    </ListBox.GroupStyle>
+                                </ListBox>
+                                <ListBox x:Name="RightTable" Grid.Column="2" Style="{StaticResource TableList}" AutomationProperties.Name="Live readings and estimates">
+                                    <ListBox.GroupStyle>
+                                        <StaticResource ResourceKey="TableGroup" />
+                                    </ListBox.GroupStyle>
+                                </ListBox>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Compare: one column per battery; rows whose values differ are tinted and marked -->
+                        <StackPanel x:Name="CompareBody" Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Compare batteries" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Nord.TextStrong}" />
+                            <TextBlock Text="{Binding CompareSummary}" FontSize="16" Foreground="{DynamicResource Nord.TextStrong}" TextWrapping="Wrap" Margin="0,4,0,2" />
+                            <TextBlock Text="Rows marked ≠ differ between batteries. Turn off Compare to see one battery in detail."
+                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,18" />
+                            <Grid Margin="10,0,4,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="28" />
+                                </Grid.ColumnDefinitions>
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding CompareHeaders}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <ListBox x:Name="CompareList" Style="{StaticResource TableList}" AutomationProperties.Name="Comparison of all batteries">
+                                <ListBox.GroupStyle>
+                                    <StaticResource ResourceKey="TableGroup" />
+                                </ListBox.GroupStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Row" Padding="0,6,0,6" Margin="-10,0,-4,0">
+                                            <Border Padding="10,0,4,0" Background="Transparent">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="210" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="28" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" Margin="0,0,16,0" />
+                                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Values}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.TextStrong}" Margin="0,0,12,0" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock x:Name="DiffMark" Grid.Column="2" Text="≠" FontWeight="Bold" HorizontalAlignment="Center"
+                                                           Foreground="{DynamicResource Nord.Accent}" Visibility="Collapsed" ToolTip="Values differ" />
+                                            </Grid>
+                                            </Border>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Differs}" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Nord.DiffBack}" />
+                                                <Setter TargetName="DiffMark" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Empty and loading states -->
+            <Border Grid.ColumnSpan="2" Style="{StaticResource Panel}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480">
+                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE996;" FontSize="48" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Nord.Faint}" Margin="0,0,0,14" />
+                    <TextBlock Text="{Binding EmptyTitle}" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Nord.TextStrong}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,18" Style="{StaticResource Muted}" />
+                    <Button Content="Refresh now" Style="{StaticResource PrimaryButton}" Command="{Binding RefreshCommand}"
+                            HorizontalAlignment="Center" AutomationProperties.Name="Refresh now" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Grid.ColumnSpan="2" Text="Looking for batteries…" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Style="{StaticResource Muted}" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+
+        <!-- Status line -->
+        <DockPanel Grid.Row="3" Margin="2,8,2,10">
+            <TextBlock DockPanel.Dock="Right" Text="BatteryLens 1.0.0" FontSize="12" Foreground="{DynamicResource Nord.Faint}" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding ShowReportCommand}" FontSize="12" Padding="10,2"
+                    Margin="12,0,16,0" VerticalAlignment="Center" ToolTip="Open the folder with the saved report selected"
+                    Visibility="{Binding HasReportLink, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock DockPanel.Dock="Left" Text="Stale  ·  " FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Nord.Fair}" Visibility="{Binding IsDataStale, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Text="{Binding StatusMessage, NotifyOnTargetUpdated=True}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Style="{StaticResource Muted}" ToolTip="{Binding StatusMessage}"
+                       AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding StatusMessage}">
+                <TextBlock.Triggers>
+                    <EventTrigger RoutedEvent="Binding.TargetUpdated">
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </TextBlock.Triggers>
+            </TextBlock>
+        </DockPanel>
+    </Grid>
+</Window>

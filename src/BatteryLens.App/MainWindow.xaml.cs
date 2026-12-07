@@ -1,0 +1,416 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Interop;
+using System.Windows.Input;
+using System.Windows.Threading;
+using BatteryLens.App.ViewModels;
+using BatteryLens.Core;
+
+namespace BatteryLens.App;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _viewModel;
+    private readonly DispatcherTimer _deviceChangeDebounce;
+    private IntPtr _notificationHandle;
+    private bool _batteryAddedOrRemoved;
+
+    public MainWindow(string? scenario, AppTheme theme)
+    {
+        InitializeComponent();
+        ApplyTheme(theme);
+
+        // Never open larger than the screen's working area (small or heavily scaled displays).
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+
+        _viewModel = new MainViewModel(
+            key => key is null ? new WindowsBatteryDataSource() : new SimulatedBatteryDataSource(key),
+            action => Dispatcher.BeginInvoke(action),
+            new WpfClipboardService(),
+            scenario,
+            theme,
+            ApplyTheme,
+            AskReportPath);
+        DataContext = _viewModel;
+        _viewModel.RevealFile = path =>
+        {
+            try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        };
+
+        // The detail table is two lists side by side over the same rows: Identity and Condition
+        // on the left, Live readings and Estimates on the right. Each is a filtered, grouped
+        // view; values change in place, so nothing is rebuilt on refresh.
+        LeftTable.ItemsSource = TableView(r => r.Group is BatteryDetails.GroupIdentity or BatteryDetails.GroupCondition);
+        RightTable.ItemsSource = TableView(r => r.Group is not (BatteryDetails.GroupIdentity or BatteryDetails.GroupCondition));
+        LeftTable.SelectionChanged += (_, _) => OnTableSelection(LeftTable, RightTable);
+        RightTable.SelectionChanged += (_, _) => OnTableSelection(RightTable, LeftTable);
+        foreach (var table in new[] { LeftTable, RightTable })
+        {
+            table.InputBindings.Add(new KeyBinding(_viewModel.CopyValueCommand, Key.C, ModifierKeys.Control));
+            table.ContextMenu = BuildTableMenu();
+        }
+
+        var compare = new CollectionViewSource { Source = _viewModel.ComparisonRows };
+        compare.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ComparisonRowViewModel.Group)));
+        CompareList.ItemsSource = compare.View;
+
+        // A different battery, or Compare on/off: the panel content fades back in so the change
+        // registers. Opacity only, so it stays with animation effects off.
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.SelectedBattery)) FadeIn(DetailsBody);
+            else if (e.PropertyName == nameof(MainViewModel.IsComparing)) FadeIn(_viewModel.IsComparing ? CompareBody : DetailsBody);
+        };
+
+        // Narrow windows: stack the right-hand table under the left one.
+        Tables.SizeChanged += (_, e) => LayoutTables(e.NewSize.Width);
+
+        _deviceChangeDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _deviceChangeDebounce.Tick += (_, _) =>
+        {
+            _deviceChangeDebounce.Stop();
+            // While paused, charge-level messages are ignored; an attach or detach is still read.
+            _viewModel.RequestRefresh(_batteryAddedOrRemoved);
+            _batteryAddedOrRemoved = false;
+        };
+
+        SourceInitialized += OnSourceInitialized;
+
+        // Switching Windows high contrast on or off recolours the window at once.
+        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+        ApplyTextScale();
+        Closed += OnClosed;
+    }
+
+    private static void FadeIn(UIElement element) =>
+        element.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = Controls.Motion.Arrive,
+        });
+
+    private ICollectionView TableView(Predicate<DetailRowViewModel> include)
+    {
+        var source = new CollectionViewSource { Source = _viewModel.Details };
+        var view = source.View;
+        // Rows that only repeat the panel title (Battery, Battery name) stay in copied text only.
+        view.Filter = o => o is DetailRowViewModel r && !r.IsHeaderRow && include(r);
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DetailRowViewModel.Group)));
+        return view;
+    }
+
+    private void OnTableSelection(ListBox selected, ListBox other)
+    {
+        if (selected.SelectedItem is not DetailRowViewModel row) return;
+        other.SelectedItem = null;
+        _viewModel.SelectedDetail = row;
+    }
+
+    private ContextMenu BuildTableMenu()
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = "Copy value", InputGestureText = "Ctrl+C", Command = _viewModel.CopyValueCommand });
+        menu.Items.Add(new MenuItem { Header = "Copy field and value", Command = _viewModel.CopyRowCommand });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Copy all details of this battery", InputGestureText = "Ctrl+Shift+C", Command = _viewModel.CopyDetailsCommand });
+        return menu;
+    }
+
+    private bool _stacked;
+
+    private void LayoutTables(double width)
+    {
+        var stack = width < 760;
+        if (stack == _stacked) return;
+        _stacked = stack;
+        Grid.SetColumn(RightTable, stack ? 0 : 2);
+        Grid.SetRow(RightTable, stack ? 1 : 0);
+        TableGap.Width = new GridLength(stack ? 0 : 40);
+        TableRightColumn.Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+    }
+
+    private void OnPopupOpened(object? sender, EventArgs e)
+    {
+        // While open, a click on the toggle must only close the popup, not reopen it.
+        if (sender is not Popup { Tag: ToggleButton toggle } popup) return;
+        toggle.IsHitTestVisible = false;
+        // Keyboard users land inside the popup; Escape brings them back (OnPopupKeyDown).
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            popup.Child?.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)));
+    }
+
+    private void OnPopupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || sender is not Popup { Tag: ToggleButton toggle }) return;
+        toggle.IsChecked = false;
+        toggle.Focus();
+        e.Handled = true;
+    }
+
+    private void OnPopupClosed(object? sender, EventArgs e)
+    {
+        if (sender is Popup { Tag: ToggleButton toggle }) toggle.IsHitTestVisible = true;
+    }
+
+    private (string Path, ReportFormat Format)? AskReportPath()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save battery report",
+            FileName = $"BatteryLens report {DateTime.Now:yyyy-MM-dd HHmm}",
+            Filter = "Text report (*.txt)|*.txt|CSV for spreadsheets (*.csv)|*.csv|Web page (*.html)|*.html",
+            AddExtension = true,
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog(this) != true) return null;
+        // A typed extension wins over the selected filter: "report.html" with the text filter is HTML.
+        var format = System.IO.Path.GetExtension(dialog.FileName).ToLowerInvariant() switch
+        {
+            ".csv" => ReportFormat.Csv,
+            ".html" or ".htm" => ReportFormat.Html,
+            ".txt" => ReportFormat.Text,
+            _ => dialog.FilterIndex switch { 2 => ReportFormat.Csv, 3 => ReportFormat.Html, _ => ReportFormat.Text },
+        };
+        return (dialog.FileName, format);
+    }
+
+    private ResourceDictionary? _nord;
+    private AppTheme _theme;
+
+    private void ApplyTheme(AppTheme theme)
+    {
+        _theme = theme;
+        var light = theme switch
+        {
+            AppTheme.Light => true,
+            AppTheme.Dark => false,
+            _ => WindowsUsesLightTheme(),
+        };
+        // Standard controls (combo boxes, scroll bars, check boxes) come from the Fluent theme;
+        // the Nord dictionary on this window overrides its colour keys and adds the app's own.
+        Application.Current.ThemeMode = light ? ThemeMode.Light : ThemeMode.Dark;
+        var next = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/BatteryLens;component/Themes/{(light ? "NordLight" : "NordDark")}.xaml", UriKind.Absolute),
+        };
+        if (SystemParameters.HighContrast) ApplyHighContrast(next);
+        if (_nord is not null) Resources.MergedDictionaries.Remove(_nord);
+        Resources.MergedDictionaries.Add(next);
+        _nord = next;
+        _lightTitleBar = light;
+        ColourTitleBar();
+    }
+
+    private bool _lightTitleBar;
+
+    /// <summary>
+    /// Windows high contrast: every Nord colour is replaced by the user's high-contrast system
+    /// colours, so text, rules, selection and state follow the chosen contrast theme.
+    /// </summary>
+    private static void ApplyHighContrast(ResourceDictionary d)
+    {
+        var text = SystemColors.WindowTextBrush;
+        var back = SystemColors.WindowBrush;
+        var highlight = SystemColors.HighlightBrush;
+        var hot = SystemColors.HotTrackBrush;
+        var gray = SystemColors.GrayTextBrush;
+        foreach (var key in d.Keys.OfType<string>().ToList())
+        {
+            d[key] = key switch
+            {
+                // Selected and differing rows keep the window background, so their text stays
+                // WindowText on Window. Selection shows as the Highlight bar beside the row, and
+                // a differing Compare row by its Highlight "≠" mark.
+                "Nord.WindowBackground" or "Nord.Panel" or "Nord.Button" or "Nord.OnAccent" or "Nord.CautionBack"
+                    or "Nord.RulerTrack" or "Nord.Selected" or "Nord.DiffBack" or "SolidBackgroundFillColorBaseBrush"
+                    or "SolidBackgroundFillColorSecondaryBrush" or "ControlFillColorDefaultBrush"
+                    or "ControlFillColorInputActiveBrush" or "FocusStrokeColorInnerBrush" => back,
+                "Nord.Accent" or "Nord.RulerNow" or "AccentFillColorDefaultBrush" => highlight,
+                "Nord.Hover" or "Nord.ButtonHover" => SystemColors.ControlBrush,
+                "Nord.Faint" or "TextFillColorDisabledBrush" => gray,
+                // Distinct system colours, so the three health bands and the ruler's parts stay
+                // apart: lost capacity is hatched in text colour over the full-charge fill.
+                "Nord.RulerFull" or "Nord.RampFair" => hot,
+                "Nord.RampGood" => highlight,
+                "Nord.RampWorn" => gray,
+                _ => text,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Paints the title bar in the Nord ground colour, so it does not take the Windows accent
+    /// colour. Windows 11 only; older versions ignore the attributes.
+    /// </summary>
+    private void ColourTitleBar()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        int caption = _lightTitleBar ? 0xF4EFEC : 0x40342E;   // COLORREF is 0x00BBGGRR: #ECEFF4 / #2E3440
+        int text = _lightTitleBar ? 0x40342E : 0xF4EFEC;
+        int dark = _lightTitleBar ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref text, sizeof(int));
+    }
+
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_CAPTION_COLOR = 35;
+    private const int DWMWA_TEXT_COLOR = 36;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private static bool WindowsUsesLightTheme()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int v && v != 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
+
+    // ---- Battery attach / detach notifications from Windows --------------------------------
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+        ColourTitleBar();
+
+        var filter = new DEV_BROADCAST_DEVICEINTERFACE
+        {
+            dbcc_size = Marshal.SizeOf<DEV_BROADCAST_DEVICEINTERFACE>(),
+            dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE,
+            dbcc_classguid = new Guid("72631e54-78a4-11d0-bcf7-00aa00b7b32a"), // battery devices
+        };
+        _notificationHandle = RegisterDeviceNotificationW(hwnd, ref filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        var presence = msg switch
+        {
+            WM_DEVICECHANGE => wParam.ToInt64() is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE or DBT_DEVNODES_CHANGED,
+            WM_POWERBROADCAST => wParam.ToInt64() is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND,
+            _ => false,
+        };
+        var changed = presence || (msg == WM_POWERBROADCAST && wParam.ToInt64() == PBT_APMPOWERSTATUSCHANGE);
+
+        // "Follow Windows": a change of the Windows app mode (light/dark) applies at once.
+        if (msg == WM_SETTINGCHANGE && _theme == AppTheme.System && lParam != IntPtr.Zero
+            && Marshal.PtrToStringUni(lParam) == "ImmersiveColorSet")
+            Dispatcher.BeginInvoke(() => ApplyTheme(AppTheme.System));
+
+        if (presence) _batteryAddedOrRemoved = true;
+        if (changed)
+        {
+            // Windows sends several messages for one dock/undock; read once when they settle.
+            _deviceChangeDebounce.Stop();
+            _deviceChangeDebounce.Start();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnSystemParameterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast)) Dispatcher.BeginInvoke(() => ApplyTheme(_theme));
+    }
+
+    /// <summary>
+    /// Follows Windows Settings, Accessibility, Text size (100 to 225 %), which WPF does not apply
+    /// on its own: the whole window content is scaled, so layout stays proportional.
+    /// </summary>
+    private void ApplyTextScale()
+    {
+        double factor = 1;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility");
+            if (key?.GetValue("TextScaleFactor") is int percent and > 100 and <= 225) factor = percent / 100.0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException) { }
+        if (factor > 1)
+        {
+            Root.LayoutTransform = new System.Windows.Media.ScaleTransform(factor, factor);
+            // Never require more room than the screen has, or the window cannot be kept on screen.
+            MinWidth = Math.Min(MinWidth * factor, SystemParameters.WorkArea.Width);
+            MinHeight = Math.Min(MinHeight * factor, SystemParameters.WorkArea.Height);
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+        _deviceChangeDebounce.Stop();
+        if (_notificationHandle != IntPtr.Zero)
+        {
+            UnregisterDeviceNotification(_notificationHandle);
+            _notificationHandle = IntPtr.Zero;
+        }
+        _viewModel.Dispose();
+    }
+
+    private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_POWERBROADCAST = 0x0218;
+    private const int WM_DEVICECHANGE = 0x0219;
+    private const long DBT_DEVNODES_CHANGED = 0x0007;
+    private const long DBT_DEVICEARRIVAL = 0x8000;
+    private const long DBT_DEVICEREMOVECOMPLETE = 0x8004;
+    private const long PBT_APMRESUMESUSPEND = 0x0007;
+    private const long PBT_APMPOWERSTATUSCHANGE = 0x000A;
+    private const long PBT_APMRESUMEAUTOMATIC = 0x0012;
+    private const int DBT_DEVTYP_DEVICEINTERFACE = 5;
+    private const int DEVICE_NOTIFY_WINDOW_HANDLE = 0;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEV_BROADCAST_DEVICEINTERFACE
+    {
+        public int dbcc_size;
+        public int dbcc_devicetype;
+        public int dbcc_reserved;
+        public Guid dbcc_classguid;
+        public char dbcc_name;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr RegisterDeviceNotificationW(IntPtr recipient, ref DEV_BROADCAST_DEVICEINTERFACE filter, int flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterDeviceNotification(IntPtr handle);
+
+    private sealed class WpfClipboardService : IClipboardService
+    {
+        public bool SetText(string text)
+        {
+            // Another app can hold the clipboard for a moment; try a few times before giving up.
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(text, true);
+                    return true;
+                }
+                catch (COMException)
+                {
+                    Thread.Sleep(40);
+                }
+                catch (Win32Exception)
+                {
+                    Thread.Sleep(40);
+                }
+            }
+            return false;
+        }
+    }
+}
