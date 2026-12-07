@@ -662,6 +662,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <param name="sticky">Stays until replaced, instead of fading after eight seconds.</param>
     /// <param name="refreshFailure">A failed refresh: cleared by the next good refresh. Other
     /// sticky messages (a failed save) stay until the next message.</param>
+    /// <summary>A short, fading status message from the window (for example the zoom level).</summary>
+    public void ShowStatus(string message) => SetStatus(message);
+
     private void SetStatus(string message, bool sticky = false, string? reportPath = null, bool refreshFailure = false)
     {
         if (_reportPath != reportPath)

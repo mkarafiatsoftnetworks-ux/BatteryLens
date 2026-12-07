@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using BatteryLens.App.ViewModels;
 using BatteryLens.Core;
@@ -19,14 +20,17 @@ public partial class MainWindow : Window
     private IntPtr _notificationHandle;
     private bool _batteryAddedOrRemoved;
 
-    public MainWindow(string? scenario, AppTheme theme, bool recording = false)
+    public MainWindow(string? scenario, AppTheme theme, bool recording = false, double? zoom = null)
     {
         InitializeComponent();
         ApplyTheme(theme);
 
-        // Never open larger than the screen's working area (small or heavily scaled displays).
-        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        // Scale the whole interface to the screen: on a 1080p laptop at 125 % or 150 % Windows
+        // scaling, the full-size layout would fill (or overflow) the screen.
+        _autoZoom = AutoZoomFor(SystemParameters.WorkArea);
+        ApplyZoom(zoom ?? _autoZoom, resizeWindow: true, announce: false);
+        PreviewMouseWheel += OnZoomWheel;
+        PreviewKeyDown += OnZoomKey;
 
         _viewModel = new MainViewModel(
 #if SIMULATION
@@ -325,6 +329,58 @@ public partial class MainWindow : Window
     }
 
     // ---- Battery attach / detach notifications from Windows --------------------------------
+
+    // ---- Zoom ----------------------------------------------------------------------------
+
+    private const double DesignWidth = 1240, DesignHeight = 880, DesignMinWidth = 780, DesignMinHeight = 480;
+    private const double MinZoom = 0.6, MaxZoom = 1.5, ZoomStep = 0.1;
+    private double _autoZoom = 1.0, _zoom = 1.0;
+
+    /// <summary>The largest scale, at most 100 %, at which the full layout fits comfortably
+    /// in the working area. Rounded down to 5 % steps.</summary>
+    internal static double AutoZoomFor(Rect workArea)
+    {
+        var fit = Math.Min(workArea.Height / 1000.0, workArea.Width / 1360.0);
+        return Math.Clamp(Math.Floor(fit * 20) / 20, 0.7, 1.0);
+    }
+
+    private void ApplyZoom(double zoom, bool resizeWindow, bool announce)
+    {
+        _zoom = Math.Clamp(Math.Round(zoom, 2), MinZoom, MaxZoom);
+        var scaled = Math.Abs(_zoom - 1.0) > 0.001;
+        Root.LayoutTransform = scaled ? new ScaleTransform(_zoom, _zoom) : Transform.Identity;
+        // Pixel-snapped "Display" text blurs under a scale; "Ideal" stays sharp at any size.
+        TextOptions.SetTextFormattingMode(Root, scaled ? TextFormattingMode.Ideal : TextFormattingMode.Display);
+
+        var area = SystemParameters.WorkArea;
+        MinWidth = Math.Min(DesignMinWidth * _zoom, area.Width);
+        MinHeight = Math.Min(DesignMinHeight * _zoom, area.Height);
+        if (resizeWindow)
+        {
+            Width = Math.Min(DesignWidth * _zoom, area.Width * 0.94);
+            Height = Math.Min(DesignHeight * _zoom, area.Height * 0.94);
+        }
+        if (announce)
+            _viewModel?.ShowStatus($"Zoom {Math.Round(_zoom * 100)} %. Ctrl+0 fits it to the screen again.");
+    }
+
+    private void OnZoomKey(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        switch (e.Key)
+        {
+            case Key.OemPlus: case Key.Add: ApplyZoom(_zoom + ZoomStep, false, true); e.Handled = true; break;
+            case Key.OemMinus: case Key.Subtract: ApplyZoom(_zoom - ZoomStep, false, true); e.Handled = true; break;
+            case Key.D0: case Key.NumPad0: ApplyZoom(_autoZoom, false, true); e.Handled = true; break;
+        }
+    }
+
+    private void OnZoomWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        ApplyZoom(_zoom + (e.Delta > 0 ? ZoomStep : -ZoomStep), false, true);
+        e.Handled = true;
+    }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {

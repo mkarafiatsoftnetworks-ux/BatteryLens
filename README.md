@@ -62,6 +62,7 @@ The top-right corner shows whether the readings are live or paused and when they
 - **Copy one value:** select a row and press **Ctrl+C**, use the Copy button on the row, or right-click the row.
 - **Copy everything for one battery:** press **Ctrl+Shift+C** or the "Copy details" button. The text starts with the battery label, for example `Battery 2 of 2: X910 Pack`, so two packs can be told apart after pasting.
 - **Compare:** with two or more batteries, the Compare button shows every battery side by side, one column each. Identity and condition rows whose values differ are tinted and marked ≠ (live readings change all the time, so they are never marked).
+- **Size:** the window scales itself to fit the screen, so a 1080p laptop at 125 % or 150 % Windows scaling gets the whole layout at a comfortable size. Press **Ctrl+minus** or **Ctrl+plus** (or Ctrl+mouse wheel) to make everything smaller or larger, and **Ctrl+0** to fit it to the screen again. `--zoom 80` starts at 80 %.
 - **Save report (Ctrl+S):** saves every battery's readings as a text file, a CSV for spreadsheets or a web page, for example to attach to a repair ticket.
 - **Pause:** stops automatic refresh so values hold still while you read or type them. Windows' charge-level notifications are ignored while paused, but a battery being attached or removed is still picked up. F5 still reads once.
 - **Explanations:** rows marked with an (i) icon explain the field when you hover over the label. The **?** button explains health, the Good / Fair / Replace limits, design capacity, wear and the capacity ruler, and lists the shortcuts.
@@ -178,7 +179,7 @@ In PowerShell, from the repository root:
 dotnet build BatteryLens.sln          # build everything (Debug, with simulation)
 dotnet test BatteryLens.sln           # run the automated tests (Debug only: they use simulation)
 dotnet run --project src/BatteryLens.App -- --simulate dual-same-model   # run from source
-./build/publish.ps1                   # create dist/BatteryLens-1.2.0-win-x64.zip
+./build/publish.ps1                   # create dist/BatteryLens-1.2.1-win-x64.zip
 ```
 
 `build/make-icon.ps1` regenerates the app icon; it only needs to be run if the icon design changes.

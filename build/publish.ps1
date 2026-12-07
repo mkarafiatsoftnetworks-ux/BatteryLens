@@ -1,7 +1,7 @@
 # Builds the portable Windows x64 release:  dist/BatteryLens-<version>-win-x64.zip
 # Usage (PowerShell, from the repository root):  ./build/publish.ps1
 param(
-    [string]$Version = '1.2.0'
+    [string]$Version = '1.2.1'
 )
 $ErrorActionPreference = 'Stop'
 

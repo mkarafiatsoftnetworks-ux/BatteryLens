@@ -21,6 +21,7 @@ public partial class App : Application
 
         string? scenario = null;
         var recording = false;
+        double? zoom = null; // --zoom 80 sets the starting size in percent; default fits the screen
         var theme = AppTheme.Dark; // Nord dark is the app's own look; --theme light|system overrides it
 
         for (var i = 0; i < e.Args.Length; i++)
@@ -59,9 +60,16 @@ public partial class App : Application
                 };
                 i++;
             }
+            else if (arg == "--zoom" && next is not null)
+            {
+                if (double.TryParse(next.TrimEnd('%'), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var percent) && percent > 0)
+                    zoom = percent / 100.0;
+                i++;
+            }
         }
 
-        var window = new MainWindow(scenario, theme, recording);
+        var window = new MainWindow(scenario, theme, recording, zoom);
         MainWindow = window;
         window.Show();
     }

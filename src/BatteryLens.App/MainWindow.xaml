@@ -629,7 +629,7 @@
                Opened="OnPopupOpened" Closed="OnPopupClosed" KeyDown="OnPopupKeyDown" Tag="{Binding ElementName=HelpToggle}">
             <Border Style="{StaticResource Popup}" Width="440">
                 <StackPanel TextElement.FontSize="13">
-                    <TextBlock Text="BatteryLens 1.2.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
+                    <TextBlock Text="BatteryLens 1.2.1" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
                     <TextBlock Text="Open-source battery viewer for Windows. MIT License." Style="{StaticResource Muted}" Margin="0,2,0,12" />
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
                         <Run Text="Battery health" FontWeight="SemiBold" /><Run Text=" is full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. It is not the current charge." />
@@ -1008,13 +1008,13 @@
 
         <!-- Status line -->
         <DockPanel Grid.Row="3" Margin="2,8,2,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="BatteryLens 1.2.0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="BatteryLens 1.2.1">
                 <c:BatteryCell Width="24" Height="10" Margin="0,1,7,0" VerticalAlignment="Center" Design="100" Full="80" Remaining="58"
                                TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
                                OutlineBrush="{DynamicResource Nord.Muted}" />
                 <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource Nord.Muted}">
-                    <Run Text="BatteryLens" FontWeight="SemiBold" /><Run Text=" 1.2.0" Foreground="{DynamicResource Nord.Faint}" />
+                    <Run Text="BatteryLens" FontWeight="SemiBold" /><Run Text=" 1.2.1" Foreground="{DynamicResource Nord.Faint}" />
                 </TextBlock>
             </StackPanel>
             <Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding ShowReportCommand}" FontSize="12" Padding="10,2"
