@@ -11,7 +11,7 @@ test('the switch waits until the work is committed and pushed and the task file 
   assert.match(why, /commit/);
   assert.match(why, /push/);
   assert.match(why, /needs a new session/);
-  assert.match(readyToSwitch({ dirty: false, ahead: 0, status: 'needs a new session', main: true }).join('|'), /orca-coordinator\.mjs/);
+  assert.match(readyToSwitch({ dirty: false, ahead: 0, status: 'needs a new session', main: true }).join('|'), /main project folder.*Orca workspace/);
 });
 
 test('the successor is an Opus Medium chat in the same folder, told to take over by name', () => {
