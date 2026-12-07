@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:BatteryLens.App.Controls"
+        xmlns:vm="clr-namespace:BatteryLens.App.ViewModels"
         Title="BatteryLens"
         Width="1240" Height="880" MinWidth="780" MinHeight="480"
         WindowStartupLocation="CenterScreen"
@@ -20,6 +21,7 @@
          code-behind merges into these resources. -->
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <vm:NonEmptyToVisibilityConverter x:Key="NonEmptyToVisibility" />
         <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
         <!-- Display voice: IBM Plex Sans Condensed (SIL OFL), embedded. An engineered, narrow face with
              tabular figures: the readout of a bench instrument, not the platform's settings-page sans. -->
@@ -291,7 +293,9 @@
                                Remaining="{Binding RemainingCapacity}" Scale="{Binding CellScale}"
                                TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
-                               OutlineBrush="{DynamicResource Nord.Text}" />
+                               OutlineBrush="{DynamicResource Nord.Text}"
+                               FlowMarkBrush="{DynamicResource Nord.FlowMark}" PlugBrush="{DynamicResource Nord.Plug}" UnplugBrush="{DynamicResource Nord.Unplug}"
+                               Flow="{Binding Flow}" Pulse="{Binding Pulse}" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" MinWidth="96" />
@@ -313,6 +317,10 @@
                     </StackPanel>
                 </Grid>
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StateLine}" Margin="0,10,0,0" TextElement.FontSize="13" />
+                <!-- Rate and voltage on every card, so two packs' power can be read side by side -->
+                <TextBlock Text="{Binding CardPowerText}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal"
+                           FontSize="15" FontWeight="Medium" Margin="21,2,0,0" Style="{StaticResource StateColour}"
+                           Visibility="{Binding CardPowerText, Converter={StaticResource NonEmptyToVisibility}}" />
             </StackPanel>
         </DataTemplate>
 
@@ -621,7 +629,7 @@
                Opened="OnPopupOpened" Closed="OnPopupClosed" KeyDown="OnPopupKeyDown" Tag="{Binding ElementName=HelpToggle}">
             <Border Style="{StaticResource Popup}" Width="440">
                 <StackPanel TextElement.FontSize="13">
-                    <TextBlock Text="BatteryLens 1.1.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
+                    <TextBlock Text="BatteryLens 1.2.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
                     <TextBlock Text="Open-source battery viewer for Windows. MIT License." Style="{StaticResource Muted}" Margin="0,2,0,12" />
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
                         <Run Text="Battery health" FontWeight="SemiBold" /><Run Text=" is full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. It is not the current charge." />
@@ -661,6 +669,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Button Content="{Binding SimChargerText}" Command="{Binding SimChargerCommand}" Margin="8,0,0,0"
+                            Padding="10,3" FontSize="13" AutomationProperties.Name="{Binding SimChargerText}" />
                     <CheckBox Content="Slow reads (4 s)" IsChecked="{Binding SlowReads}" VerticalAlignment="Center" Margin="12,0,0,0"
                               Foreground="{DynamicResource Nord.CautionText}" FontSize="13"
                               ToolTip="Each refresh takes four seconds, so you can detach a battery while a refresh is running" />
@@ -825,13 +835,56 @@
                                 </StackPanel>
                             </Grid>
 
-                            <c:CapacityRuler DataContext="{Binding SelectedBattery}" Margin="0,28,0,0"
+                            <!-- Power: which way the energy flows, how fast, at what voltage -->
+                            <WrapPanel x:Name="PowerStrip" DataContext="{Binding SelectedBattery}" Margin="0,26,0,0">
+                                <StackPanel Margin="0,0,44,0" AutomationProperties.Name="{Binding RateLabel}" AutomationProperties.HelpText="{Binding CardPowerText}">
+                                    <TextBlock Text="{Binding RateLabel}" Style="{StaticResource Kicker}" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- Drawn double chevron, the same mark as inside the cell: right into the battery, left out of it -->
+                                        <Path Data="M0,0 L6,7 L0,14 M8,0 L14,7 L8,14" Width="14" Height="14" Stretch="None" Margin="0,4,10,0"
+                                              StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"
+                                              Visibility="{Binding HasFlow, Converter={StaticResource BoolToVisibility}}">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Stroke" Value="{DynamicResource Nord.Good}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Flow}" Value="-1">
+                                                            <Setter Property="Stroke" Value="{DynamicResource Nord.Fair}" />
+                                                            <Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="-1" /></Setter.Value></Setter>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold" Style="{StaticResource StateColour}">
+                                            <Run Text="{Binding RateNumber, Mode=OneWay}" FontSize="32" /><Run Text="{Binding RateUnit, Mode=OneWay}" FontSize="18" FontWeight="Medium" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,44,0">
+                                    <TextBlock Text="Voltage" Style="{StaticResource Kicker}" />
+                                    <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}">
+                                        <Run Text="{Binding VoltageNumber, Mode=OneWay}" FontSize="32" /><Run Text="{Binding VoltageUnit, Mode=OneWay}" FontSize="18" FontWeight="Medium" />
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding PowerSource, Converter={StaticResource NonEmptyToVisibility}}">
+                                    <TextBlock Text="Power" Style="{StaticResource Kicker}" />
+                                    <TextBlock Text="{Binding PowerSource}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal"
+                                               FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{DynamicResource Nord.TextStrong}" />
+                                </StackPanel>
+                            </WrapPanel>
+
+                            <c:CapacityRuler DataContext="{Binding SelectedBattery}" Margin="0,22,0,0"
                                              Design="{Binding DesignCapacity}" Full="{Binding FullCapacity}" Remaining="{Binding RemainingCapacity}"
                                              Unit="{Binding CapacityUnit}"
                                              TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                              FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
                                              StrongBrush="{DynamicResource Nord.TextStrong}" MutedBrush="{DynamicResource Nord.Muted}"
-                                             OutlineBrush="{DynamicResource Nord.Text}" DisplayFont="{StaticResource Display}" />
+                                             OutlineBrush="{DynamicResource Nord.Text}" DisplayFont="{StaticResource Display}"
+                                             DimBrush="{DynamicResource Nord.Dim}" FlowMarkBrush="{DynamicResource Nord.FlowMark}"
+                                             PlugBrush="{DynamicResource Nord.Plug}" UnplugBrush="{DynamicResource Nord.Unplug}"
+                                             Flow="{Binding Flow}" Pulse="{Binding Pulse}" />
 
                             <Grid x:Name="Tables" Margin="0,8,0,0" Grid.IsSharedSizeScope="True">
                                 <Grid.ColumnDefinitions>
@@ -880,7 +933,9 @@
                                                                Remaining="{Binding RemainingCapacity}" Scale="{Binding CellScale}"
                                                                TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                                                FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
-                                                               OutlineBrush="{DynamicResource Nord.Text}" />
+                                                               OutlineBrush="{DynamicResource Nord.Text}"
+                                                               FlowMarkBrush="{DynamicResource Nord.FlowMark}" PlugBrush="{DynamicResource Nord.Plug}" UnplugBrush="{DynamicResource Nord.Unplug}"
+                               Flow="{Binding Flow}" Pulse="{Binding Pulse}" />
                                                 <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold">
                                                     <Run Text="{Binding HealthNumber, Mode=OneWay}" FontSize="22" /><Run Text="{Binding HealthSuffix, Mode=OneWay}" FontSize="13" FontWeight="Medium" /><Run Text="  health   " FontSize="12" FontWeight="Normal" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Nord.Muted}" /><Run Text="{Binding ChargeNumber, Mode=OneWay}" FontSize="22" Foreground="{DynamicResource Nord.TextStrong}" /><Run Text="{Binding ChargeSuffix, Mode=OneWay}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Nord.TextStrong}" /><Run Text="  charge" FontSize="12" FontWeight="Normal" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Nord.Muted}" />
                                                     <TextBlock.Style>
@@ -953,13 +1008,13 @@
 
         <!-- Status line -->
         <DockPanel Grid.Row="3" Margin="2,8,2,10">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="BatteryLens 1.1.0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="BatteryLens 1.2.0">
                 <c:BatteryCell Width="24" Height="10" Margin="0,1,7,0" VerticalAlignment="Center" Design="100" Full="80" Remaining="58"
                                TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
                                OutlineBrush="{DynamicResource Nord.Muted}" />
                 <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource Nord.Muted}">
-                    <Run Text="BatteryLens" FontWeight="SemiBold" /><Run Text=" 1.1.0" Foreground="{DynamicResource Nord.Faint}" />
+                    <Run Text="BatteryLens" FontWeight="SemiBold" /><Run Text=" 1.2.0" Foreground="{DynamicResource Nord.Faint}" />
                 </TextBlock>
             </StackPanel>
             <Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding ShowReportCommand}" FontSize="12" Padding="10,2"

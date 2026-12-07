@@ -1,3 +1,4 @@
+using BatteryLens.App.Controls;
 using BatteryLens.Core;
 
 namespace BatteryLens.App.ViewModels;
@@ -34,6 +35,16 @@ public sealed class BatteryItemViewModel : ObservableObject
     private string _healthNumber = "—";
     private string _chargeNumber = "—";
     private double _cellScale = 1;
+    private int _flow;
+    private PowerPulse? _pulse;
+    private bool? _wasOnline;
+    private string _rateLabel = "Rate";
+    private string _rateNumber = "—";
+    private string _rateUnit = "";
+    private string _voltageNumber = "—";
+    private string _voltageUnit = "";
+    private string _powerSource = "";
+    private string _cardPowerText = "";
 
     public BatteryItemViewModel(BatteryState state)
     {
@@ -93,7 +104,27 @@ public sealed class BatteryItemViewModel : ObservableObject
     /// </summary>
     public double CellScale { get => _cellScale; set => Set(ref _cellScale, value); }
 
-    public void Update(BatteryState state)
+    // ---- Power: direction, charger events, rate and voltage --------------------------------
+
+    /// <summary>+1 charging, -1 discharging, 0 neither: the direction the cell's chevrons point and drift.</summary>
+    public int Flow { get => _flow; private set => Set(ref _flow, value); }
+    public bool HasFlow => _flow != 0;
+    /// <summary>The last time the charger was connected or removed, seen between two readings.</summary>
+    public PowerPulse? Pulse { get => _pulse; private set => Set(ref _pulse, value); }
+    /// <summary>"Charge rate", "Discharge rate" or "Rate".</summary>
+    public string RateLabel { get => _rateLabel; private set => Set(ref _rateLabel, value); }
+    /// <summary>"+6.40" / "−9.80" (a true minus sign), or a dash.</summary>
+    public string RateNumber { get => _rateNumber; private set => Set(ref _rateNumber, value); }
+    public string RateUnit { get => _rateUnit; private set => Set(ref _rateUnit, value); }
+    public string VoltageNumber { get => _voltageNumber; private set => Set(ref _voltageNumber, value); }
+    public string VoltageUnit { get => _voltageUnit; private set => Set(ref _voltageUnit, value); }
+    /// <summary>"Charger connected" or "On battery", in words, so discharging never depends on colour or motion.</summary>
+    public string PowerSource { get => _powerSource; private set => Set(ref _powerSource, value); }
+    /// <summary>"−9.80 W · 11.64 V" for the card.</summary>
+    public string CardPowerText { get => _cardPowerText; private set => Set(ref _cardPowerText, value); }
+
+    /// <summary>Updates every figure; returns the charger event seen since the last reading, if any.</summary>
+    public PowerPulseKind Update(BatteryState state)
     {
         State = state;
         var s = BatteryDetails.Summarize(state);
@@ -147,9 +178,53 @@ public sealed class BatteryItemViewModel : ObservableObject
         // state word, so state never depends on colour alone.
         StateGlyph = BatteryGlyphs.For(s.State, s.ChargePercent);
 
+        // Direction, rate, voltage.
+        var flow = s.State switch { ChargeStateKind.Charging => 1, ChargeStateKind.Discharging => -1, _ => 0 };
+        if (Set(ref _flow, flow, nameof(Flow))) OnPropertyChanged(nameof(HasFlow));
+        RateLabel = flow > 0 ? "Charge rate" : flow < 0 ? "Discharge rate" : "Rate";
+        if (r?.Rate is { } rate)
+        {
+            if (r.RelativeUnits)
+            {
+                RateNumber = rate == 0 ? "0" : (rate > 0 ? "+" : "−") + Math.Abs(rate).ToString("N0", f);
+                RateUnit = " per hour (relative)";
+            }
+            else
+            {
+                var watts = Math.Abs(rate) / 1000.0;
+                RateNumber = rate == 0 ? "0" : (rate > 0 ? "+" : "−") + watts.ToString(watts < 10 ? "0.00" : "0.0", f);
+                RateUnit = " W";
+            }
+        }
+        else { RateNumber = "—"; RateUnit = ""; }
+        if (r?.VoltageMillivolts is { } mv) { VoltageNumber = (mv / 1000.0).ToString("0.00", f); VoltageUnit = " V"; }
+        else { VoltageNumber = "—"; VoltageUnit = ""; }
+        CardPowerText = string.Join(" · ", new[]
+        {
+            RateNumber == "—" ? null : RateNumber + RateUnit,
+            VoltageNumber == "—" ? null : VoltageNumber + VoltageUnit,
+        }.Where(x => x is not null));
+
+        // Charger connected or removed since the last reading of this battery.
+        var pulse = PowerPulseKind.None;
+        if (r?.Power is { } power && !state.IsStale)
+        {
+            var online = power.HasFlag(PowerFlags.OnLine);
+            if (_wasOnline is { } before && before != online)
+            {
+                pulse = online ? PowerPulseKind.PluggedIn : PowerPulseKind.Unplugged;
+                Pulse = new PowerPulse(pulse, DateTime.UtcNow);
+            }
+            _wasOnline = online;
+            PowerSource = online ? "Charger connected" : "On battery";
+        }
+        else if (r?.Power is null) PowerSource = "";
+
         AutomationName =
             $"{Label}, {Name}, {serial}, charge {ChargeText}, health {HealthText}, {StateText}" +
+            (CardPowerText.Length > 0 ? $", {RateLabel.ToLowerInvariant()} {CardPowerText}" : "") +
             (IsStale ? ", stale reading" : "");
+        return pulse;
     }
 }
 

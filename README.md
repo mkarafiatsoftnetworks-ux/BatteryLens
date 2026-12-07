@@ -20,6 +20,10 @@ It is built for laptops with more than one battery. On a Surface Book 3, for exa
 
 ![Compare turned on and off](docs/compare.gif)
 
+**Unplugging and plugging in the charger.** On unplug, a shadow ebbs from the terminal back to the base, the outline flashes amber and the rate turns into a negative discharge rate. On plug-in, a light rises from the base to the terminal and the outline glows green. Chevrons in the charge fill keep drifting toward the terminal while charging and away from it while discharging. With Windows animations turned off, nothing moves: the chevrons stay still but point the right way, and the outline still changes colour.
+
+![The charger is unplugged, then plugged in again](docs/power.gif)
+
 BatteryLens is an independent project. Its workflow and field list are inspired by NirSoft's BatteryInfoView, and its plain-language health assessment and "time to low-battery warning" estimate by KC Softwares' BATExpert. It shares no code, text or artwork with either.
 
 ## Use it
@@ -37,7 +41,8 @@ Pick a battery in the list on the left. The right-hand panel shows, from the top
 
 - **The battery's name and serial number**, with a Copy button for the serial.
 - **Three large figures:** battery health with its verdict (Good, Fair or Replace) and a scale marked at 75 % and 80 %, the charge now with its state, and the cycle count.
-- **A capacity ruler:** one scale from zero to the design capacity, with the charge now and the full-charge capacity marked on it and the lost capacity hatched.
+- **Rate, voltage and power source** in large figures, for example "Charge rate +6.40 W", "Voltage 7.91 V" and "Charger connected". Discharging shows in amber with a minus sign, for example "−9.80 W", and the power figure says "On battery".
+- **A capacity ruler:** one scale from zero to the design capacity, with the charge now and the full-charge capacity marked on it and the lost capacity hatched. Hover over Now, Full charge or Design to highlight the stretch of the bar that figure covers; hovering the bar works the other way round.
 - **A two-column table** of every reading, grouped as follows.
 
 
@@ -173,7 +178,7 @@ In PowerShell, from the repository root:
 dotnet build BatteryLens.sln          # build everything (Debug, with simulation)
 dotnet test BatteryLens.sln           # run the automated tests (Debug only: they use simulation)
 dotnet run --project src/BatteryLens.App -- --simulate dual-same-model   # run from source
-./build/publish.ps1                   # create dist/BatteryLens-1.1.0-win-x64.zip
+./build/publish.ps1                   # create dist/BatteryLens-1.2.0-win-x64.zip
 ```
 
 `build/make-icon.ps1` regenerates the app icon; it only needs to be run if the icon design changes.

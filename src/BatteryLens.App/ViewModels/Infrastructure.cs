@@ -54,3 +54,13 @@ public sealed record IntervalOption(string Title, TimeSpan Interval);
 
 /// <summary>Key is null for real hardware, otherwise a simulation scenario key.</summary>
 public sealed record DataSourceOption(string Title, string? Key);
+
+/// <summary>Visible when the bound text is not empty.</summary>
+public sealed class NonEmptyToVisibilityConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        value is string s && s.Length > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        throw new NotSupportedException();
+}

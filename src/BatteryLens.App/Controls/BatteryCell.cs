@@ -29,6 +29,17 @@ public sealed class BatteryCell : FrameworkElement
     public static readonly DependencyProperty FullBrushProperty = Reg(nameof(FullBrush), typeof(Brush), Brushes.SlateGray);
     public static readonly DependencyProperty NowBrushProperty = Reg(nameof(NowBrush), typeof(Brush), Brushes.LightBlue);
     public static readonly DependencyProperty OutlineBrushProperty = Reg(nameof(OutlineBrush), typeof(Brush), Brushes.Gray);
+    public static readonly DependencyProperty FlowMarkBrushProperty = Reg(nameof(FlowMarkBrush), typeof(Brush), Brushes.Transparent);
+    public static readonly DependencyProperty PlugBrushProperty = Reg(nameof(PlugBrush), typeof(Brush), Brushes.LightGreen);
+    public static readonly DependencyProperty UnplugBrushProperty = Reg(nameof(UnplugBrush), typeof(Brush), Brushes.Khaki);
+
+    /// <summary>+1 charging, -1 discharging, 0 neither: drives the chevron drift.</summary>
+    public static readonly DependencyProperty FlowProperty = DependencyProperty.Register(nameof(Flow), typeof(int), typeof(BatteryCell),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => CellMotion.UpdateFlow((UIElement)d, (int)e.NewValue)));
+
+    /// <summary>The last charger event; a fresh one plays the plug-in / unplug moment.</summary>
+    public static readonly DependencyProperty PulseProperty = DependencyProperty.Register(nameof(Pulse), typeof(PowerPulse), typeof(BatteryCell),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => CellMotion.MaybePlay((UIElement)d, (PowerPulse?)e.NewValue)));
 
     private static DependencyProperty Reg(string name, Type type, object? fallback) =>
         DependencyProperty.Register(name, type, typeof(BatteryCell),
@@ -44,6 +55,11 @@ public sealed class BatteryCell : FrameworkElement
     public Brush FullBrush { get => (Brush)GetValue(FullBrushProperty); set => SetValue(FullBrushProperty, value); }
     public Brush NowBrush { get => (Brush)GetValue(NowBrushProperty); set => SetValue(NowBrushProperty, value); }
     public Brush OutlineBrush { get => (Brush)GetValue(OutlineBrushProperty); set => SetValue(OutlineBrushProperty, value); }
+    public Brush FlowMarkBrush { get => (Brush)GetValue(FlowMarkBrushProperty); set => SetValue(FlowMarkBrushProperty, value); }
+    public Brush PlugBrush { get => (Brush)GetValue(PlugBrushProperty); set => SetValue(PlugBrushProperty, value); }
+    public Brush UnplugBrush { get => (Brush)GetValue(UnplugBrushProperty); set => SetValue(UnplugBrushProperty, value); }
+    public int Flow { get => (int)GetValue(FlowProperty); set => SetValue(FlowProperty, value); }
+    public PowerPulse? Pulse { get => (PowerPulse?)GetValue(PulseProperty); set => SetValue(PulseProperty, value); }
 
     public BatteryCell()
     {
@@ -59,8 +75,12 @@ public sealed class BatteryCell : FrameworkElement
         var bodyWidth = Math.Round(Math.Clamp(Scale, 0, 1) * (ActualWidth - CapWidthFor(h) - CapGap));
         if (bodyWidth < 12 || h < 4) return;
         DrawCell(dc, CellGeometry.Fills(Design, Full, Remaining), new Rect(0, 0, bodyWidth, h), Design is not null,
-            TrackBrush, HatchBrush, FullBrush, NowBrush, OutlineBrush);
+            TrackBrush, HatchBrush, FullBrush, NowBrush, OutlineBrush,
+            new CellFx(Flow, CellMotion.GetFlowPhase(this), FlowMarkBrush, Pulse, CellMotion.GetPulseProgress(this), PlugBrush, UnplugBrush));
     }
+
+    /// <summary>The motion layered on a cell: chevron flow and the charger pulse.</summary>
+    internal readonly record struct CellFx(int Flow, double Phase, Brush FlowMark, PowerPulse? Pulse, double PulseProgress, Brush Plug, Brush Unplug);
 
     /// <summary>
     /// Draws a whole cell in <paramref name="outer"/> (the body; the cap goes past its right edge):
@@ -68,7 +88,7 @@ public sealed class BatteryCell : FrameworkElement
     /// the pack is unknown, so the outline is dashed and there is no cap.
     /// </summary>
     internal static void DrawCell(DrawingContext dc, (double Full, double Now, bool Known) f, Rect outer, bool endKnown,
-        Brush track, Brush hatch, Brush full, Brush now, Brush outlineBrush)
+        Brush track, Brush hatch, Brush full, Brush now, Brush outlineBrush, CellFx? fx = null)
     {
         var h = outer.Height;
         var r = RadiusFor(h);
@@ -76,18 +96,23 @@ public sealed class BatteryCell : FrameworkElement
         var inset = h >= 12 ? Inset : 1;
         var inner = new Rect(body.Left + inset, body.Top + inset, Math.Max(0, body.Width - 2 * inset), Math.Max(0, body.Height - 2 * inset));
         DrawFill(dc, f, inner, Math.Max(1, r - inset), endKnown, track, hatch, full, now);
+        if (fx is { } m && f.Known)
+            CellMotion.DrawFlow(dc, new Rect(inner.Left, inner.Top, Math.Round(f.Now * inner.Width), inner.Height), m.Flow, m.Phase, m.FlowMark);
 
         var outline = new Pen(outlineBrush, h >= 24 ? 1.5 : 1);
         if (!endKnown) outline.DashStyle = new DashStyle([3, 2], 0);
         outline.Freeze();
         dc.DrawRoundedRectangle(null, outline, body, r, r);
+        var cap = Rect.Empty;
         if (endKnown)
         {
             var capHeight = Math.Round(h * 0.5);
             var capWidth = CapWidthFor(h);
-            dc.DrawRoundedRectangle(outlineBrush, null,
-                new Rect(outer.Right + CapGap, outer.Top + Math.Round((h - capHeight) / 2), capWidth, capHeight), capWidth / 3, capWidth / 3);
+            cap = new Rect(outer.Right + CapGap, outer.Top + Math.Round((h - capHeight) / 2), capWidth, capHeight);
+            dc.DrawRoundedRectangle(outlineBrush, null, cap, capWidth / 3, capWidth / 3);
         }
+        if (fx is { } p)
+            CellMotion.DrawPulse(dc, p.Pulse, p.PulseProgress, inner, body, cap, r, p.Plug, p.Unplug);
     }
 
     /// <summary>

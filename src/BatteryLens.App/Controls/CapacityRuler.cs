@@ -87,6 +87,18 @@ public sealed class CapacityRuler : FrameworkElement
     public static readonly DependencyProperty MutedBrushProperty = Reg(nameof(MutedBrush), typeof(Brush), Brushes.Gray);
     public static readonly DependencyProperty OutlineBrushProperty = Reg(nameof(OutlineBrush), typeof(Brush), Brushes.Gray);
     public static readonly DependencyProperty DisplayFontProperty = Reg(nameof(DisplayFont), typeof(FontFamily), null);
+    public static readonly DependencyProperty FlowMarkBrushProperty = Reg(nameof(FlowMarkBrush), typeof(Brush), Brushes.Transparent);
+    public static readonly DependencyProperty PlugBrushProperty = Reg(nameof(PlugBrush), typeof(Brush), Brushes.LightGreen);
+    public static readonly DependencyProperty UnplugBrushProperty = Reg(nameof(UnplugBrush), typeof(Brush), Brushes.Khaki);
+    public static readonly DependencyProperty DimBrushProperty = Reg(nameof(DimBrush), typeof(Brush), Brushes.Transparent);
+
+    /// <summary>+1 charging, -1 discharging, 0 neither: drives the chevron drift.</summary>
+    public static readonly DependencyProperty FlowProperty = DependencyProperty.Register(nameof(Flow), typeof(int), typeof(CapacityRuler),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => CellMotion.UpdateFlow((UIElement)d, (int)e.NewValue)));
+
+    /// <summary>The selected battery's last charger event; a fresh one plays the plug-in / unplug moment.</summary>
+    public static readonly DependencyProperty PulseProperty = DependencyProperty.Register(nameof(Pulse), typeof(PowerPulse), typeof(CapacityRuler),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => CellMotion.MaybePlay((UIElement)d, (PowerPulse?)e.NewValue)));
 
     private static DependencyProperty Reg(string name, Type type, object? fallback) =>
         DependencyProperty.Register(name, type, typeof(CapacityRuler),
@@ -105,6 +117,55 @@ public sealed class CapacityRuler : FrameworkElement
     public Brush OutlineBrush { get => (Brush)GetValue(OutlineBrushProperty); set => SetValue(OutlineBrushProperty, value); }
     /// <summary>The display face for the Now / Full charge / Design figures.</summary>
     public FontFamily? DisplayFont { get => (FontFamily?)GetValue(DisplayFontProperty); set => SetValue(DisplayFontProperty, value); }
+    public Brush FlowMarkBrush { get => (Brush)GetValue(FlowMarkBrushProperty); set => SetValue(FlowMarkBrushProperty, value); }
+    public Brush PlugBrush { get => (Brush)GetValue(PlugBrushProperty); set => SetValue(PlugBrushProperty, value); }
+    public Brush UnplugBrush { get => (Brush)GetValue(UnplugBrushProperty); set => SetValue(UnplugBrushProperty, value); }
+    /// <summary>Laid over the parts of the bar outside the hovered figure.</summary>
+    public Brush DimBrush { get => (Brush)GetValue(DimBrushProperty); set => SetValue(DimBrushProperty, value); }
+    public int Flow { get => (int)GetValue(FlowProperty); set => SetValue(FlowProperty, value); }
+    public PowerPulse? Pulse { get => (PowerPulse?)GetValue(PulseProperty); set => SetValue(PulseProperty, value); }
+
+    // ---- Hover: a figure and the stretch of the bar it stands for light up together ---------
+
+    private string? _hover;
+    private readonly List<(string Key, Rect Area)> _hits = [];
+    private double _hitNowX = -1, _hitFullX = -1, _hitBodyRight;
+
+    private static string Explain(string key) => key switch
+    {
+        "now" => "Now: the energy in the battery at this moment (the light fill).",
+        "full" => "Full charge: the most this battery can hold today (the light and darker fills together).",
+        _ => "Design: what the battery held when new (the whole cell). The hatched end is capacity it has lost.",
+    };
+
+    private string? HitTest(Point p)
+    {
+        foreach (var (key, area) in _hits)
+            if (area.Contains(p)) return key;
+        if (p.Y < BarTop - 2 || p.Y > BarTop + BarHeight + 2 || p.X < 0 || p.X > _hitBodyRight) return null;
+        if (_hitNowX >= 0 && p.X <= _hitNowX) return "now";
+        if (_hitFullX >= 0 && p.X <= _hitFullX) return "full";
+        return Design is null ? null : "design";
+    }
+
+    protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        var key = HitTest(e.GetPosition(this));
+        if (key == _hover) return;
+        _hover = key;
+        ToolTip = key is null ? null : Explain(key);
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hover is null) return;
+        _hover = null;
+        ToolTip = null;
+        InvalidateVisual();
+    }
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
         new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
@@ -151,6 +212,10 @@ public sealed class CapacityRuler : FrameworkElement
     {
         var w = ActualWidth;
         if (w < 40) return;
+        _hits.Clear();
+        _hitNowX = _hitFullX = -1;
+        // Transparent ground so the whole area, gaps included, takes the pointer.
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
 
         var scale = CellGeometry.Max(Design, Full, Remaining);
         if (scale is not > 0)
@@ -167,8 +232,29 @@ public sealed class CapacityRuler : FrameworkElement
         var t = Progress;
         _paintedFull = Full is null ? 0 : Lerp(_fullFrom, _fullTo, t);
         _paintedNow = Remaining is null ? 0 : Lerp(_nowFrom, _nowTo, t);
-        BatteryCell.DrawCell(dc, (Full is null ? -1 : _paintedFull, _paintedNow, true), new Rect(0, BarTop, bw, BarHeight), Design is not null,
-            TrackBrush, HatchBrush, FullBrush, NowBrush, OutlineBrush);
+        var bodyRect = new Rect(0, BarTop, bw, BarHeight);
+        BatteryCell.DrawCell(dc, (Full is null ? -1 : _paintedFull, _paintedNow, true), bodyRect, Design is not null,
+            TrackBrush, HatchBrush, FullBrush, NowBrush, OutlineBrush,
+            new BatteryCell.CellFx(Flow, CellMotion.GetFlowPhase(this), FlowMarkBrush, Pulse, CellMotion.GetPulseProgress(this), PlugBrush, UnplugBrush));
+        _hitBodyRight = bw;
+        if (Remaining is not null) _hitNowX = Math.Round(_paintedNow * bw);
+        if (Full is not null) _hitFullX = Math.Round(_paintedFull * bw);
+
+        // Hovered figure: the rest of the bar dims, its own stretch keeps full colour and gets a bright outline.
+        if (_hover is not null)
+        {
+            var end = _hover switch { "now" => _hitNowX, "full" => _hitFullX, _ => bw };
+            if (end >= 0)
+            {
+                var r = BatteryCell.RadiusFor(BarHeight);
+                dc.PushClip(new RectangleGeometry(bodyRect, r, r));
+                if (end < bw) dc.DrawRectangle(DimBrush, null, new Rect(end, BarTop, bw - end, BarHeight));
+                dc.Pop();
+                var hl = new Pen(StrongBrush, 2);
+                hl.Freeze();
+                dc.DrawRoundedRectangle(null, hl, new Rect(1, BarTop + 1, Math.Max(2, end - 2), BarHeight - 2), r, r);
+            }
+        }
 
         // Ticks on a round step, about five across the scale; up to the last reported value when the design is unknown.
         var tickEnd = Design ?? max * 0.88;
@@ -190,11 +276,12 @@ public sealed class CapacityRuler : FrameworkElement
         }
 
         // Markers: each label ends at its line. Labels that would collide are merged.
-        var markers = new List<(double X, string Name, string Value)>();
-        if (Remaining is { } r) markers.Add((X(r), "Now", N(r)));
-        if (Full is { } f) markers.Add((X(f), "Full charge", N(f)));
-        if (Design is { } d) markers.Add((X(d), "Design", $"{N(d)} {Unit}"));
-        else if (markers.Count > 0) markers[^1] = (markers[^1].X, markers[^1].Name, $"{markers[^1].Value} {Unit}");
+        var markers = new List<(double X, string Name, string Value, string Key)>();
+        // Now and Full charge markers ride on the animated fill ends, so tick and fill never part.
+        if (Remaining is { } rv) markers.Add((Math.Round(_paintedNow * bw), "Now", N(rv), "now"));
+        if (Full is { } f) markers.Add((Math.Round(_paintedFull * bw), "Full charge", N(f), "full"));
+        if (Design is { } d) markers.Add((X(d), "Design", $"{N(d)} {Unit}", "design"));
+        else if (markers.Count > 0) markers[^1] = markers[^1] with { Value = $"{markers[^1].Value} {Unit}" };
 
         var linePen = new Pen(StrongBrush, 1);
         linePen.Freeze();
@@ -202,17 +289,17 @@ public sealed class CapacityRuler : FrameworkElement
         // Each label normally ends at its own marker line. If any two would overlap (marks close
         // together, or a narrow window), all labels go on one legend line from the left instead,
         // and the marker lines start below it.
-        var labels = markers.Select(m => (m.X, L: Label(m.Name, m.Value))).ToList();
+        var labels = markers.Select(m => (m.X, L: Label(m.Name, m.Value), m.Key)).ToList();
         var fits = true;
         var prevEnd = double.NegativeInfinity;
-        foreach (var (x, l) in labels)
+        foreach (var (x, l, _) in labels)
         {
             var left = x - 5 - l.Width;
             if (left < 0 || left < prevEnd + 12) { fits = false; break; }
             prevEnd = x;
         }
 
-        foreach (var (x0, _) in labels)
+        foreach (var (x0, _, _) in labels)
         {
             var x = Math.Min(x0, bw - 1.5) + 0.5;
             dc.DrawLine(linePen, new Point(x, fits ? 2 : LabelRowHeight), new Point(x, BarTop + BarHeight));
@@ -228,25 +315,36 @@ public sealed class CapacityRuler : FrameworkElement
 
         if (fits)
         {
-            foreach (var (x0, l) in labels)
+            foreach (var (x0, l, key) in labels)
             {
                 var x = Math.Min(x0, bw - 1.5) + 0.5;
-                var left = x - 5 - l.Width;
-                // Baselines aligned: the small name sits on the figure's baseline.
-                dc.DrawText(l.Value, new Point(left + l.Name.WidthIncludingTrailingWhitespace, 0));
-                dc.DrawText(l.Name, new Point(left, l.Value.Baseline - l.Name.Baseline));
+                DrawLabel(dc, l, x - 5 - l.Width, key);
             }
         }
         else
         {
             var cursor = 0.0;
-            foreach (var (_, l) in labels)
+            foreach (var (_, l, key) in labels)
             {
-                dc.DrawText(l.Value, new Point(cursor + l.Name.WidthIncludingTrailingWhitespace, 0));
-                dc.DrawText(l.Name, new Point(cursor, l.Value.Baseline - l.Name.Baseline));
+                DrawLabel(dc, l, cursor, key);
                 cursor += l.Width + 18;
             }
         }
+    }
+
+    /// <summary>A figure label, its hit area, and its hover state: the others fade back, this one is underlined.</summary>
+    private void DrawLabel(DrawingContext dc, (FormattedText Name, FormattedText Value, double Width) l, double left, string key)
+    {
+        var area = new Rect(left - 4, 0, l.Width + 8, LabelRowHeight);
+        _hits.Add((key, area));
+        var dimmed = _hover is not null && _hover != key;
+        if (dimmed) dc.PushOpacity(0.45);
+        // Baselines aligned: the small name sits on the figure's baseline.
+        dc.DrawText(l.Value, new Point(left + l.Name.WidthIncludingTrailingWhitespace, 0));
+        dc.DrawText(l.Name, new Point(left, l.Value.Baseline - l.Name.Baseline));
+        if (dimmed) dc.Pop();
+        if (_hover == key)
+            dc.DrawRectangle(StrongBrush, null, new Rect(left, l.Value.Baseline + 4, l.Width, 2));
     }
 
     private static double NiceStep(double raw)

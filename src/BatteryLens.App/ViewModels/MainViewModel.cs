@@ -358,6 +358,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             sim.ReadDelay = _slowReads ? SlowReadDelay : TimeSpan.Zero;
             sim.Changed += OnSimulationChanged;
+            SimChargerText = sim.ChargerConnected ? "Unplug charger" : "Plug in charger";
             foreach (var slot in sim.Slots)
             {
                 var id = slot.DeviceId;
@@ -372,6 +373,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
 #if SIMULATION
+    /// <summary>Simulation only: "Unplug charger" / "Plug in charger".</summary>
+    public string SimChargerText { get => _simChargerText; private set => Set(ref _simChargerText, value); }
+    private string _simChargerText = "";
+    public RelayCommand SimChargerCommand => _simChargerCommand ??= new RelayCommand(() =>
+    {
+        if (_source is not SimulatedBatteryDataSource sim) return;
+        sim.SetChargerConnected(!sim.ChargerConnected);
+        SimChargerText = sim.ChargerConnected ? "Unplug charger" : "Plug in charger";
+    });
+    private RelayCommand? _simChargerCommand;
+
     private void ToggleSimSlot(string deviceId)
     {
         if (_source is not SimulatedBatteryDataSource sim) return;
@@ -436,6 +448,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var present = update.Batteries.ToDictionary(b => b.DeviceId, StringComparer.OrdinalIgnoreCase);
         var newlyStale = new List<string>();
+        var charger = BatteryLens.App.Controls.PowerPulseKind.None;
 
         // 1. Update existing cards in place and insert new ones in number order.
         foreach (var state in update.Batteries)
@@ -444,7 +457,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (existing is not null)
             {
                 if (state.IsStale && !existing.IsStale) newlyStale.Add(state.Label);
-                existing.Update(state);
+                var pulse = existing.Update(state);
+                if (pulse != BatteryLens.App.Controls.PowerPulseKind.None) charger = pulse;
             }
             else
             {
@@ -485,6 +499,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             message = update.Added.Count == 1
                 ? $"{update.Added[0].Label} connected."
                 : $"{string.Join(" and ", update.Added.Select(a => a.Label))} connected.";
+
+        if (message is null && charger != BatteryLens.App.Controls.PowerPulseKind.None)
+            message = charger == BatteryLens.App.Controls.PowerPulseKind.PluggedIn
+                ? "Charger connected."
+                : "Charger unplugged: running on battery.";
 
         if (message is null && newlyStale.Count > 0)
             message = $"{string.Join(" and ", newlyStale)} did not respond. Showing the last reading, marked stale.";

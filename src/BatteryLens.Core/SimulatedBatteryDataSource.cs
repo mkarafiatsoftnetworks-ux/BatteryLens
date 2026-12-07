@@ -27,16 +27,18 @@ public sealed class SimulatedBatteryDataSource : IBatteryDataSource
     {
         public required string DeviceId;
         public required int Number;
-        public required BatteryReading Baseline;
+        public required BatteryReading Baseline { get; set; }
         public bool Attached = true;
         public bool Failing;
+        /// <summary>The charge last handed out, so a charger switch continues from what is on screen.</summary>
+        public long? LastRemaining;
         public int FailEvery;
     }
 
     private readonly object _gate = new();
     private readonly List<Slot> _slots;
     private readonly TimeProvider _time;
-    private readonly DateTimeOffset _start;
+    private DateTimeOffset _start;
     private int _readCount;
 
     public SimulatedBatteryDataSource(string scenario, TimeProvider? timeProvider = null)
@@ -82,6 +84,60 @@ public sealed class SimulatedBatteryDataSource : IBatteryDataSource
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    private bool? _charger;
+
+    /// <summary>
+    /// The simulated charger. Starts as the scenario has it (any pack on line); switching it makes
+    /// every pack charge (below full) or discharge, as a real laptop does when the adapter is
+    /// plugged in or pulled.
+    /// </summary>
+    public bool ChargerConnected
+    {
+        get { lock (_gate) return _charger ?? _slots.Any(s => s.Baseline.Power is { } p && p.HasFlag(PowerFlags.OnLine)); }
+    }
+
+    public void SetChargerConnected(bool connected)
+    {
+        lock (_gate)
+        {
+            // Carry the charge reached so far into each baseline and restart the drift clock, so
+            // switching direction continues from the current level instead of jumping.
+            foreach (var slot in _slots)
+            {
+                var now = slot.LastRemaining ?? Evolve(WithCharger(slot.Baseline)).RemainingCapacity;
+                slot.Baseline = slot.Baseline with { RemainingCapacity = now };
+            }
+            _start = _time.GetUtcNow();
+            _charger = connected;
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private BatteryReading WithCharger(BatteryReading b)
+    {
+        var charger = _charger; // read under _gate by callers, or a harmless race in a simulation
+        if (charger is not { } on || b.Power is not { } p) return b;
+        var wasOn = p.HasFlag(PowerFlags.OnLine);
+        if (on == wasOn) return b;
+        var volts = b.VoltageMillivolts;
+        if (on)
+        {
+            var full = b.RemainingCapacity >= b.FullChargeCapacity;
+            return b with
+            {
+                Power = full ? PowerFlags.OnLine : PowerFlags.OnLine | PowerFlags.Charging,
+                Rate = full ? 0 : Math.Max(4200, Math.Abs(b.Rate ?? 0)),
+                VoltageMillivolts = volts + 240,
+            };
+        }
+        return b with
+        {
+            Power = PowerFlags.Discharging,
+            Rate = -Math.Max(7400, Math.Abs(b.Rate ?? 0)),
+            VoltageMillivolts = volts - 310,
+        };
+    }
+
     public void SetFailing(string deviceId, bool failing)
     {
         lock (_gate)
@@ -119,9 +175,15 @@ public sealed class SimulatedBatteryDataSource : IBatteryDataSource
             // Detached while this read was running: the device is gone, so it yields nothing.
             if (!attached) continue;
 
+            BatteryReading? reading = null;
+            if (!failing)
+            {
+                lock (_gate) reading = Evolve(WithCharger(slot.Baseline));
+                slot.LastRemaining = reading.RemainingCapacity;
+            }
             results.Add(failing
                 ? new BatteryReadResult(slot.DeviceId, null, "The battery did not respond (simulated failure).")
-                : new BatteryReadResult(slot.DeviceId, Evolve(slot.Baseline), null));
+                : new BatteryReadResult(slot.DeviceId, reading, null));
         }
 
         return new BatterySnapshot(results, SystemPowerFrom(results));
