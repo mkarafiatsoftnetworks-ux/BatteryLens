@@ -31,6 +31,9 @@ public sealed class BatteryItemViewModel : ObservableObject
     private double? _remainingCapacity;
     private string _capacityUnit = "mWh";
     private string _automationName = "";
+    private string _healthNumber = "—";
+    private string _chargeNumber = "—";
+    private double _cellScale = 1;
 
     public BatteryItemViewModel(BatteryState state)
     {
@@ -74,6 +77,22 @@ public sealed class BatteryItemViewModel : ObservableObject
     public string CapacityUnit { get => _capacityUnit; private set => Set(ref _capacityUnit, value); }
     public string AutomationName { get => _automationName; private set => Set(ref _automationName, value); }
 
+    /// <summary>"88" without the unit, so the % sign can be set smaller; a dash when unknown.</summary>
+    public string HealthNumber { get => _healthNumber; private set { if (Set(ref _healthNumber, value)) { OnPropertyChanged(nameof(HasHealth)); OnPropertyChanged(nameof(HealthSuffix)); } } }
+    /// <summary>The unit set small after the figure: a thin space and %, or nothing beside a dash.</summary>
+    public string HealthSuffix => _healthPercent is null ? "" : " %";
+    public bool HasHealth => _healthPercent is not null;
+    /// <summary>"77" without the unit; a dash when the charge is not reported.</summary>
+    public string ChargeNumber { get => _chargeNumber; private set { if (Set(ref _chargeNumber, value)) OnPropertyChanged(nameof(ChargeSuffix)); } }
+    public string ChargeSuffix => _hasCharge ? " %" : "";
+
+    /// <summary>
+    /// Length of the battery cell drawn on the card, 0 to 1: this pack's design capacity against
+    /// the largest pack listed, so a small screen battery and a large base battery look different.
+    /// Set by the main view-model, which knows every battery.
+    /// </summary>
+    public double CellScale { get => _cellScale; set => Set(ref _cellScale, value); }
+
     public void Update(BatteryState state)
     {
         State = state;
@@ -91,6 +110,8 @@ public sealed class BatteryItemViewModel : ObservableObject
         HealthLevel = s.HealthLevel;
         HealthPercent = s.HealthPercent;
         HealthBig = s.HealthPercent is { } h ? string.Format(f, "{0:0} %", BatteryCalculations.WholePercent(h)) : "—";
+        HealthNumber = s.HealthPercent is { } hn ? BatteryCalculations.WholePercent(hn).ToString("0", f) : "—";
+        ChargeNumber = s.ChargePercent is { } cn ? cn.ToString("0", f) : "—";
         HealthWord = s.HealthPercent is null ? BatteryDetails.Unavailable : BatteryDetails.HealthWord(s.HealthLevel);
         HealthSentence = s.HealthPercent is { } hp
             ? string.Format(f, "Holds {0:0} % of the charge it held when new. ", BatteryCalculations.WholePercent(hp)) + s.HealthLevel switch

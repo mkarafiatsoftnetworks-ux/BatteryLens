@@ -11,7 +11,7 @@
     <RootNamespace>BatteryLens.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>BatteryLens</Product>
     <Description>Battery identity, health, capacity and live readings for every internal battery.</Description>
     <Copyright>MIT License</Copyright>
@@ -20,12 +20,20 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- The Fluent theme's Mica backdrop makes the window surface transparent, and WPF then draws
+       all text with grayscale smoothing instead of ClearType (soft, jagged edges). The window is
+       painted solid Nord anyway, so the backdrop is never seen: turn it off. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Appearance.DisableFluentThemeWindowBackdrop" Value="True" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BatteryLens.Core\BatteryLens.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>

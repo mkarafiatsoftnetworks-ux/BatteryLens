@@ -1,3 +1,5 @@
+#if SIMULATION
+// Development and test builds only; see Directory.Build.props.
 namespace BatteryLens.Core;
 
 public sealed record SimulatedSlot(string DeviceId, int Number, bool Attached, bool Failing);
@@ -269,3 +271,4 @@ public sealed class SimulatedBatteryDataSource : IBatteryDataSource
         };
     }
 }
+#endif

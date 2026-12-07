@@ -1,0 +1,9 @@
+<Project>
+  <!-- Simulated batteries (the "Data source" picker, the banner and the command-line option
+       "simulate") exist only for development and tests. They are compiled into Debug builds
+       and into builds made with -p:EnableSimulation=true, never into a normal Release build. -->
+  <PropertyGroup>
+    <EnableSimulation Condition="'$(EnableSimulation)' == '' and '$(Configuration)' == 'Debug'">true</EnableSimulation>
+    <DefineConstants Condition="'$(EnableSimulation)' == 'true'">$(DefineConstants);SIMULATION</DefineConstants>
+  </PropertyGroup>
+</Project>

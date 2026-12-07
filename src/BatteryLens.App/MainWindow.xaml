@@ -21,7 +21,9 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
-        <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+        <!-- Display voice: IBM Plex Sans Condensed (SIL OFL), embedded. An engineered, narrow face with
+             tabular figures: the readout of a bench instrument, not the platform's settings-page sans. -->
+        <FontFamily x:Key="Display">pack://application:,,,/BatteryLens;component/Assets/Fonts/#IBM Plex Sans Condensed</FontFamily>
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <Style x:Key="FocusRing">
@@ -132,10 +134,23 @@
 
         <Style x:Key="BigFigure" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource Display}" />
-            <Setter Property="FontSize" Value="40" />
+            <!-- Large text: "Display" mode snaps glyphs to whole pixels and looks jagged; "Ideal" keeps true outlines. -->
+            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+            <Setter Property="FontSize" Value="48" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Nord.TextStrong}" />
-            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+
+        <!-- Display headings: battery title, Compare title, empty state -->
+        <Style x:Key="DisplayTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}" />
+            <!-- Large text: "Display" mode snaps glyphs to whole pixels and looks jagged; "Ideal" keeps true outlines. -->
+            <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+            <Setter Property="FontSize" Value="27" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Nord.TextStrong}" />
         </Style>
 
         <!-- Health: the word Good / Fair / Replace is always shown; colour only reinforces it -->
@@ -202,10 +217,10 @@
             </DockPanel>
         </DataTemplate>
 
-        <!-- Sidebar selection: soft Frost fill and a Frost bar on the left; hover is lighter -->
+        <!-- Sidebar selection: Frost-tinted card with a full Frost outline; hover is lighter -->
         <Style x:Key="CardItem" TargetType="ListBoxItem">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="20,14,14,14" />
+            <Setter Property="Padding" Value="16,14,16,14" />
             <Setter Property="Margin" Value="0,0,0,6" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
@@ -213,13 +228,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" SnapsToDevicePixels="True">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" SnapsToDevicePixels="True"
+                                BorderThickness="1" BorderBrush="Transparent">
                             <Grid>
-                                <Border x:Name="Hover" CornerRadius="8" Background="{DynamicResource Nord.Hover}" Opacity="0" />
+                                <Border x:Name="Hover" CornerRadius="7" Background="{DynamicResource Nord.Hover}" Opacity="0" />
                                 <!-- A battery that just connected (a docked base) is outlined in Frost, fading out -->
-                                <Border x:Name="Glow" CornerRadius="8" BorderThickness="1.5" BorderBrush="{DynamicResource Nord.Accent}" Opacity="0" />
-                                <Border x:Name="Bar" Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,10"
-                                        Background="{DynamicResource Nord.Accent}" Visibility="Collapsed" />
+                                <Border x:Name="Glow" CornerRadius="7" BorderThickness="1.5" BorderBrush="{DynamicResource Nord.Accent}" Opacity="0" />
                                 <ContentPresenter Margin="{TemplateBinding Padding}" />
                             </Grid>
                         </Border>
@@ -242,7 +256,7 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nord.Selected}" />
-                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Nord.Accent}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding JustConnected}" Value="True">
                                 <DataTrigger.EnterActions>
@@ -269,21 +283,30 @@
 
         <DataTemplate x:Key="BatteryCard">
             <StackPanel>
-                <TextBlock Text="{Binding Label}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
-                <TextBlock Text="{Binding SerialText}" FontSize="13" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,10" />
+                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontSize="19" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Nord.TextStrong}" />
+                <TextBlock Text="{Binding SerialText}" FontSize="13" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                <!-- The pack drawn to scale against the largest one listed: charge filled, lost capacity hatched -->
+                <c:BatteryCell Height="16" Margin="0,12,0,12" Design="{Binding DesignCapacity}" Full="{Binding FullCapacity}"
+                               Remaining="{Binding RemainingCapacity}" Scale="{Binding CellScale}"
+                               TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
+                               FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
+                               OutlineBrush="{DynamicResource Nord.Text}" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" MinWidth="96" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="{Binding ChargeText}" FontFamily="{StaticResource Display}" FontSize="21" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Nord.TextStrong}" />
+                        <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}">
+                            <Run Text="{Binding ChargeNumber, Mode=OneWay}" FontSize="25" /><Run Text="{Binding ChargeSuffix, Mode=OneWay}" FontSize="15" FontWeight="Medium" />
+                        </TextBlock>
                         <TextBlock Text="Charge" FontSize="13" Style="{StaticResource Kicker}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding HealthBig}" FontFamily="{StaticResource Display}" FontSize="21" FontWeight="SemiBold"
-                                   Style="{StaticResource HealthColour}" />
+                        <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold" Style="{StaticResource HealthColour}">
+                            <Run Text="{Binding HealthNumber, Mode=OneWay}" FontSize="25" /><Run Text="{Binding HealthSuffix, Mode=OneWay}" FontSize="15" FontWeight="Medium" />
+                        </TextBlock>
                         <TextBlock FontSize="13" Style="{StaticResource Kicker}">
                             <Run Text="Health · " /><Run Text="{Binding HealthWord, Mode=OneWay}" />
                         </TextBlock>
@@ -308,8 +331,6 @@
                                 BorderBrush="{DynamicResource Nord.Rule}" SnapsToDevicePixels="True">
                             <Grid>
                                 <Border x:Name="Hover" Background="{DynamicResource Nord.Hover}" Opacity="0" />
-                                <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,5"
-                                        Background="{DynamicResource Nord.Accent}" Visibility="Collapsed" />
                                 <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
@@ -332,7 +353,6 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nord.Selected}" />
-                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -374,6 +394,9 @@
                 <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                     <Setter TargetName="ValueText" Property="Foreground" Value="{DynamicResource Nord.Faint}" />
                     <Setter TargetName="ValueText" Property="FontStyle" Value="Italic" />
+                    <!-- Monospace is for real serials and IDs only, never for "Unavailable" -->
+                    <Setter TargetName="ValueText" Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+                    <Setter TargetName="ValueText" Property="FontSize" Value="14" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter TargetName="CopyButton" Property="Visibility" Value="Visible" />
@@ -393,7 +416,8 @@
             <GroupStyle.HeaderTemplate>
                 <DataTemplate>
                     <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Nord.RuleStrong}" Margin="0,18,0,0" Padding="10,0,0,7">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Nord.Accent}" />
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Nord.Accent}" />
                     </Border>
                 </DataTemplate>
             </GroupStyle.HeaderTemplate>
@@ -580,11 +604,13 @@
                     <Label Content="_Theme" Target="{Binding ElementName=ThemeBox}" Padding="0,0,0,4" Foreground="{DynamicResource Nord.Muted}" />
                     <ComboBox x:Name="ThemeBox" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
                               DisplayMemberPath="Title" AutomationProperties.Name="Theme" Margin="0,0,0,12" />
-                    <Label Content="_Data source" Target="{Binding ElementName=SourceBox}" Padding="0,0,0,4" Foreground="{DynamicResource Nord.Muted}" />
-                    <ComboBox x:Name="SourceBox" ItemsSource="{Binding DataSources}" SelectedItem="{Binding SelectedDataSource}"
-                              DisplayMemberPath="Title" AutomationProperties.Name="Data source" />
-                    <TextBlock TextWrapping="Wrap" FontSize="12" Style="{StaticResource Muted}" Margin="0,8,0,0"
-                               Text="Simulated sources show made-up batteries for trying the app. They are always marked as simulated." />
+                    <StackPanel Visibility="{Binding ShowDataSource, Converter={StaticResource BoolToVisibility}}">
+                        <Label Content="_Data source" Target="{Binding ElementName=SourceBox}" Padding="0,0,0,4" Foreground="{DynamicResource Nord.Muted}" />
+                        <ComboBox x:Name="SourceBox" ItemsSource="{Binding DataSources}" SelectedItem="{Binding SelectedDataSource}"
+                                  DisplayMemberPath="Title" AutomationProperties.Name="Data source" />
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Style="{StaticResource Muted}" Margin="0,8,0,0"
+                                   Text="Simulated sources show made-up batteries for trying the app. They are always marked as simulated." />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Popup>
@@ -595,7 +621,7 @@
                Opened="OnPopupOpened" Closed="OnPopupClosed" KeyDown="OnPopupKeyDown" Tag="{Binding ElementName=HelpToggle}">
             <Border Style="{StaticResource Popup}" Width="440">
                 <StackPanel TextElement.FontSize="13">
-                    <TextBlock Text="BatteryLens 1.0.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
+                    <TextBlock Text="BatteryLens 1.1.0" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" />
                     <TextBlock Text="Open-source battery viewer for Windows. MIT License." Style="{StaticResource Muted}" Margin="0,2,0,12" />
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
                         <Run Text="Battery health" FontWeight="SemiBold" /><Run Text=" is full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. It is not the current charge." />
@@ -617,7 +643,7 @@
         </Popup>
 
         <!-- Simulation banner: always visible while the data is not real -->
-        <Border Grid.Row="1" Margin="0,0,0,12" Padding="16,8" CornerRadius="8" BorderThickness="1"
+        <Border x:Name="SimBanner" Grid.Row="1" Margin="0,0,0,12" Padding="16,8" CornerRadius="8" BorderThickness="1"
                 BorderBrush="{DynamicResource Nord.CautionBorder}" Background="{DynamicResource Nord.CautionBack}"
                 Visibility="{Binding IsSimulated, Converter={StaticResource BoolToVisibility}}">
             <DockPanel>
@@ -687,11 +713,26 @@
                     <StackPanel Margin="32,24,32,24">
 
                         <!-- Title, identity line, serial -->
-                        <DockPanel Margin="0,0,0,18" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <DockPanel x:Name="TitleRow" Margin="0,0,0,18" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel x:Name="SerialBlock" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                                 <TextBlock Text="Serial" Style="{StaticResource Kicker}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <TextBlock Text="{Binding SelectedSerial}" FontFamily="{StaticResource Mono}" FontSize="16"
-                                           Foreground="{DynamicResource Nord.TextStrong}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding SelectedSerial}" VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+                                            <Setter Property="FontSize" Value="16" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Nord.TextStrong}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSelectedSerial}" Value="False">
+                                                    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+                                                    <Setter Property="FontSize" Value="14" />
+                                                    <Setter Property="FontStyle" Value="Italic" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Nord.Muted}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <Button Command="{Binding CopySerialCommand}" Padding="12,5" MinWidth="86"
                                         ToolTip="Copy the serial number" AutomationProperties.Name="Copy serial number">
                                     <Grid>
@@ -716,8 +757,7 @@
                                 </Button>
                             </StackPanel>
                             <StackPanel>
-                                <TextBlock Text="{Binding SelectedTitle}" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Nord.TextStrong}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SelectedTitle}" Style="{StaticResource DisplayTitle}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding SelectedSubtitle}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                             </StackPanel>
                         </DockPanel>
@@ -732,7 +772,9 @@
 
                         <!-- Single battery: hero figures, capacity ruler, two-column table -->
                         <StackPanel x:Name="DetailsBody" Visibility="{Binding IsShowingDetails, Converter={StaticResource BoolToVisibility}}">
-                            <Grid DataContext="{Binding SelectedBattery}" Margin="0,20,0,0">
+                            <!-- Key figures: Health | Charge now | Cycles. In a narrow panel the code-behind moves
+                                 Charge and Cycles to a second row under Health. -->
+                            <Grid x:Name="HeroGrid" DataContext="{Binding SelectedBattery}" Margin="0,20,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="5*" />
                                     <ColumnDefinition Width="Auto" />
@@ -740,17 +782,23 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="3*" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                                <StackPanel Margin="0,0,28,0">
+                                <StackPanel x:Name="HeroHealth" Margin="0,0,28,0">
                                     <TextBlock Style="{StaticResource Kicker}" Background="Transparent"
                                                ToolTip="Full-charge capacity ÷ design capacity × 100: how much of its original charge the battery can still hold. Not the current charge.">
                                         <Run Text="Battery health " /><Run Text="&#xE946;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{DynamicResource Nord.Faint}" />
                                     </TextBlock>
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding HealthBig}" Style="{StaticResource HealthBigFigure}" />
-                                        <TextBlock Text="{Binding HealthWord}" Style="{StaticResource HealthColour}" FontSize="17" FontWeight="SemiBold"
-                                                   VerticalAlignment="Bottom" Margin="8,0,0,9" />
+                                        <TextBlock Style="{StaticResource HealthBigFigure}">
+                                            <Run Text="{Binding HealthNumber, Mode=OneWay}" /><Run Text="{Binding HealthSuffix, Mode=OneWay}" FontSize="26" FontWeight="Medium" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding HealthWord}" Style="{StaticResource HealthColour}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal"
+                                                   FontSize="20" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="12,0,0,11" />
                                     </StackPanel>
                                     </Viewbox>
                                     <TextBlock Text="{Binding HealthSentence}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.Text}" />
@@ -760,17 +808,17 @@
                                                   MutedBrush="{DynamicResource Nord.Muted}" />
                                 </StackPanel>
 
-                                <Border Grid.Column="1" Width="1" Background="{DynamicResource Nord.Rule}" />
+                                <Border x:Name="HeroRule1" Grid.Column="1" Width="1" Background="{DynamicResource Nord.Rule}" />
 
-                                <StackPanel Grid.Column="2" Margin="28,0">
+                                <StackPanel x:Name="HeroCharge" Grid.Column="2" Margin="28,0">
                                     <TextBlock Text="Charge now" Style="{StaticResource Kicker}" />
-                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding ChargeText}" Style="{StaticResource BigFigure}" /></Viewbox>
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Style="{StaticResource BigFigure}"><Run Text="{Binding ChargeNumber, Mode=OneWay}" /><Run Text="{Binding ChargeSuffix, Mode=OneWay}" FontSize="26" FontWeight="Medium" /></TextBlock></Viewbox>
                                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StateLine}" />
                                 </StackPanel>
 
-                                <Border Grid.Column="3" Width="1" Background="{DynamicResource Nord.Rule}" />
+                                <Border x:Name="HeroRule2" Grid.Column="3" Width="1" Background="{DynamicResource Nord.Rule}" />
 
-                                <StackPanel Grid.Column="4" Margin="28,0,0,0">
+                                <StackPanel x:Name="HeroCycles" Grid.Column="4" Margin="28,0,0,0">
                                     <TextBlock Text="Charge cycles" Style="{StaticResource Kicker}" />
                                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock Text="{Binding CyclesBig}" Style="{StaticResource BigFigure}" /></Viewbox>
                                     <TextBlock Text="{Binding CyclesCaption}" TextWrapping="Wrap" />
@@ -782,7 +830,8 @@
                                              Unit="{Binding CapacityUnit}"
                                              TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
                                              FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
-                                             StrongBrush="{DynamicResource Nord.TextStrong}" MutedBrush="{DynamicResource Nord.Muted}" />
+                                             StrongBrush="{DynamicResource Nord.TextStrong}" MutedBrush="{DynamicResource Nord.Muted}"
+                                             OutlineBrush="{DynamicResource Nord.Text}" DisplayFont="{StaticResource Display}" />
 
                             <Grid x:Name="Tables" Margin="0,8,0,0" Grid.IsSharedSizeScope="True">
                                 <Grid.ColumnDefinitions>
@@ -810,22 +859,35 @@
 
                         <!-- Compare: one column per battery; rows whose values differ are tinted and marked -->
                         <StackPanel x:Name="CompareBody" Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Compare batteries" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Nord.TextStrong}" />
-                            <TextBlock Text="{Binding CompareSummary}" FontSize="16" Foreground="{DynamicResource Nord.TextStrong}" TextWrapping="Wrap" Margin="0,4,0,2" />
-                            <TextBlock Text="Rows marked ≠ differ between batteries. Turn off Compare to see one battery in detail."
-                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,18" />
-                            <Grid Margin="10,0,4,0">
+                            <TextBlock Text="Compare batteries" Style="{StaticResource DisplayTitle}" />
+                            <TextBlock Text="{Binding CompareSummary}" FontSize="16" Foreground="{DynamicResource Nord.TextStrong}" Margin="0,4,0,22"
+                                       ToolTip="{Binding CompareDetail}" AutomationProperties.HelpText="{Binding CompareDetail}" />
+                            <!-- One column per battery, headed by its cell drawn to scale and its two key figures -->
+                            <Grid Margin="10,0,4,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="210" />
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <ItemsControl Grid.Column="1" ItemsSource="{Binding CompareHeaders}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
+                                <ItemsControl Grid.Column="2" ItemsSource="{Binding Batteries}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding}" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}"
-                                                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                            <StackPanel Margin="0,0,24,0" AutomationProperties.Name="{Binding Label}">
+                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal"
+                                                           FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Nord.TextStrong}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SerialText}" FontSize="12" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                                <c:BatteryCell Height="16" Margin="0,10,0,8" Design="{Binding DesignCapacity}" Full="{Binding FullCapacity}"
+                                                               Remaining="{Binding RemainingCapacity}" Scale="{Binding CellScale}"
+                                                               TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
+                                                               FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
+                                                               OutlineBrush="{DynamicResource Nord.Text}" />
+                                                <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontWeight="SemiBold">
+                                                    <Run Text="{Binding HealthNumber, Mode=OneWay}" FontSize="22" /><Run Text="{Binding HealthSuffix, Mode=OneWay}" FontSize="13" FontWeight="Medium" /><Run Text="  health   " FontSize="12" FontWeight="Normal" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Nord.Muted}" /><Run Text="{Binding ChargeNumber, Mode=OneWay}" FontSize="22" Foreground="{DynamicResource Nord.TextStrong}" /><Run Text="{Binding ChargeSuffix, Mode=OneWay}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Nord.TextStrong}" /><Run Text="  charge" FontSize="12" FontWeight="Normal" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Nord.Muted}" />
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HealthColour}" />
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -841,19 +903,20 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="210" />
-                                                    <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="28" />
+                                                    <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" Margin="0,0,16,0" />
-                                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Values}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
+                                                <ItemsControl Grid.Column="2" ItemsSource="{Binding Values}" ItemsPanel="{StaticResource OneRow}" IsTabStop="False">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.TextStrong}" Margin="0,0,12,0" />
+                                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Nord.TextStrong}" Margin="0,0,24,0" />
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <TextBlock x:Name="DiffMark" Grid.Column="2" Text="≠" FontWeight="Bold" HorizontalAlignment="Center"
-                                                           Foreground="{DynamicResource Nord.Accent}" Visibility="Collapsed" ToolTip="Values differ" />
+                                                <Path x:Name="DiffMark" Grid.Column="1" Data="M0,4.5 H11 M0,9.5 H11 M8.5,1 L2.5,13" Width="11" Height="14"
+                                                      Stroke="{DynamicResource Nord.Accent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Values differ" />
                                             </Grid>
                                             </Border>
                                         </Border>
@@ -874,10 +937,10 @@
             <!-- Empty and loading states -->
             <Border Grid.ColumnSpan="2" Style="{StaticResource Panel}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480">
-                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE996;" FontSize="48" HorizontalAlignment="Center"
-                               Foreground="{DynamicResource Nord.Faint}" Margin="0,0,0,14" />
-                    <TextBlock Text="{Binding EmptyTitle}" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Nord.TextStrong}" HorizontalAlignment="Center" />
+                    <c:BatteryCell Width="104" Height="44" Design="1" HorizontalAlignment="Center" Margin="0,0,0,18"
+                                   TrackBrush="Transparent" HatchBrush="Transparent" FullBrush="Transparent" NowBrush="Transparent"
+                                   OutlineBrush="{DynamicResource Nord.Faint}" />
+                    <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource DisplayTitle}" HorizontalAlignment="Center" />
                     <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,18" Style="{StaticResource Muted}" />
                     <Button Content="Refresh now" Style="{StaticResource PrimaryButton}" Command="{Binding RefreshCommand}"
                             HorizontalAlignment="Center" AutomationProperties.Name="Refresh now" />
@@ -890,7 +953,15 @@
 
         <!-- Status line -->
         <DockPanel Grid.Row="3" Margin="2,8,2,10">
-            <TextBlock DockPanel.Dock="Right" Text="BatteryLens 1.0.0" FontSize="12" Foreground="{DynamicResource Nord.Faint}" VerticalAlignment="Center" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="BatteryLens 1.1.0">
+                <c:BatteryCell Width="24" Height="10" Margin="0,1,7,0" VerticalAlignment="Center" Design="100" Full="80" Remaining="58"
+                               TrackBrush="{DynamicResource Nord.RulerTrack}" HatchBrush="{DynamicResource Nord.RulerHatch}"
+                               FullBrush="{DynamicResource Nord.RulerFull}" NowBrush="{DynamicResource Nord.RulerNow}"
+                               OutlineBrush="{DynamicResource Nord.Muted}" />
+                <TextBlock FontFamily="{StaticResource Display}" TextOptions.TextFormattingMode="Ideal" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource Nord.Muted}">
+                    <Run Text="BatteryLens" FontWeight="SemiBold" /><Run Text=" 1.1.0" Foreground="{DynamicResource Nord.Faint}" />
+                </TextBlock>
+            </StackPanel>
             <Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding ShowReportCommand}" FontSize="12" Padding="10,2"
                     Margin="12,0,16,0" VerticalAlignment="Center" ToolTip="Open the folder with the saved report selected"
                     Visibility="{Binding HasReportLink, Converter={StaticResource BoolToVisibility}}" />

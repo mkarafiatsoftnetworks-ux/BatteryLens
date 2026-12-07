@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private IntPtr _notificationHandle;
     private bool _batteryAddedOrRemoved;
 
-    public MainWindow(string? scenario, AppTheme theme)
+    public MainWindow(string? scenario, AppTheme theme, bool recording = false)
     {
         InitializeComponent();
         ApplyTheme(theme);
@@ -29,7 +29,11 @@ public partial class MainWindow : Window
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
 
         _viewModel = new MainViewModel(
+#if SIMULATION
             key => key is null ? new WindowsBatteryDataSource() : new SimulatedBatteryDataSource(key),
+#else
+            _ => new WindowsBatteryDataSource(),
+#endif
             action => Dispatcher.BeginInvoke(action),
             new WpfClipboardService(),
             scenario,
@@ -37,6 +41,16 @@ public partial class MainWindow : Window
             ApplyTheme,
             AskReportPath);
         DataContext = _viewModel;
+        if (recording)
+        {
+            // Keep the simulation controls in the UI Automation tree (the capture script clicks
+            // Detach / Attach) but take them out of the picture.
+            SimBanner.MaxHeight = 0;
+            SimBanner.Margin = new Thickness(0);
+            SimBanner.BorderThickness = new Thickness(0);
+            SimBanner.Padding = new Thickness(0);
+            _viewModel.ShowDataSource = false;
+        }
         _viewModel.RevealFile = path =>
         {
             try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); }
@@ -68,8 +82,10 @@ public partial class MainWindow : Window
             else if (e.PropertyName == nameof(MainViewModel.IsComparing)) FadeIn(_viewModel.IsComparing ? CompareBody : DetailsBody);
         };
 
-        // Narrow windows: stack the right-hand table under the left one.
+        // Narrow windows: stack the right-hand table under the left one, the key figures in two
+        // rows, and the serial under the title.
         Tables.SizeChanged += (_, e) => LayoutTables(e.NewSize.Width);
+        HeroGrid.SizeChanged += (_, e) => LayoutHero(e.NewSize.Width);
 
         _deviceChangeDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _deviceChangeDebounce.Tick += (_, _) =>
@@ -132,6 +148,35 @@ public partial class MainWindow : Window
         Grid.SetRow(RightTable, stack ? 1 : 0);
         TableGap.Width = new GridLength(stack ? 0 : 40);
         TableRightColumn.Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+    }
+
+    private bool? _heroStacked;
+
+    private void LayoutHero(double width)
+    {
+        var stack = width < 640;
+        if (stack == _heroStacked) return;
+        _heroStacked = stack;
+
+        // Wide: Health | Charge | Cycles in one row. Narrow: Health across the top, then Charge and
+        // Cycles side by side beneath it, each column wide enough for "Plugged in, not charging".
+        Grid.SetColumnSpan(HeroHealth, stack ? 5 : 1);
+        HeroHealth.Margin = new Thickness(0, 0, stack ? 0 : 28, stack ? 22 : 0);
+        foreach (var (panel, column, span) in new[] { (HeroCharge, stack ? 0 : 2, stack ? 2 : 1), (HeroCycles, stack ? 2 : 4, stack ? 3 : 1) })
+        {
+            Grid.SetRow(panel, stack ? 1 : 0);
+            Grid.SetColumn(panel, column);
+            Grid.SetColumnSpan(panel, span);
+        }
+        HeroCharge.Margin = new Thickness(0, 0, 28, 0);
+        HeroCycles.Margin = new Thickness(stack ? 0 : 28, 0, 0, 0);
+        HeroRule1.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
+        HeroRule2.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
+        if (!stack) HeroCharge.Margin = new Thickness(28, 0, 28, 0);
+
+        DockPanel.SetDock(SerialBlock, stack ? Dock.Bottom : Dock.Right);
+        SerialBlock.Margin = stack ? new Thickness(0, 12, 0, 0) : new Thickness(16, 0, 0, 0);
+        SerialBlock.HorizontalAlignment = stack ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
     }
 
     private void OnPopupOpened(object? sender, EventArgs e)

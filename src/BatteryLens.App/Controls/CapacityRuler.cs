@@ -10,15 +10,16 @@ namespace BatteryLens.App.Controls;
 /// <summary>
 /// The capacity ruler: one scale from 0 to the design capacity, with the full-charge capacity
 /// and the remaining charge drawn on it and marked with their values. The part of the design
-/// capacity the battery has lost is hatched. Missing values are simply not drawn.
+/// capacity the battery has lost is hatched. Missing values are simply not drawn. The bar is
+/// the large version of the <see cref="BatteryCell"/> on the battery cards: same body, cap and fills.
 /// </summary>
 public sealed class CapacityRuler : FrameworkElement
 {
-    private const double LabelRowHeight = 18;
-    private const double BarTop = 22;
-    private const double BarHeight = 12;
-    private const double TickTop = BarTop + BarHeight + 3;
-    private const double TickHeight = 5;
+    private const double LabelRowHeight = 28;
+    private const double BarTop = 32;
+    private const double BarHeight = 24;
+    private const double TickTop = BarTop + BarHeight + 4;
+    private const double TickHeight = 4;
     private const double TickLabelTop = TickTop + TickHeight + 3;
 
     public static readonly DependencyProperty DesignProperty = RegValue(nameof(Design));
@@ -59,7 +60,7 @@ public sealed class CapacityRuler : FrameworkElement
     private void StartTravel()
     {
         _pending = false;
-        var max = Design ?? Full ?? Remaining;
+        var max = CellGeometry.Max(Design, Full, Remaining);
         double Frac(double? v) => max is > 0 && v is { } x ? Math.Clamp(x / max.Value, 0, 1) : 0;
         _fullFrom = _paintedFull;
         _nowFrom = _paintedNow;
@@ -84,6 +85,8 @@ public sealed class CapacityRuler : FrameworkElement
     public static readonly DependencyProperty NowBrushProperty = Reg(nameof(NowBrush), typeof(Brush), Brushes.LightBlue);
     public static readonly DependencyProperty StrongBrushProperty = Reg(nameof(StrongBrush), typeof(Brush), Brushes.White);
     public static readonly DependencyProperty MutedBrushProperty = Reg(nameof(MutedBrush), typeof(Brush), Brushes.Gray);
+    public static readonly DependencyProperty OutlineBrushProperty = Reg(nameof(OutlineBrush), typeof(Brush), Brushes.Gray);
+    public static readonly DependencyProperty DisplayFontProperty = Reg(nameof(DisplayFont), typeof(FontFamily), null);
 
     private static DependencyProperty Reg(string name, Type type, object? fallback) =>
         DependencyProperty.Register(name, type, typeof(CapacityRuler),
@@ -99,6 +102,9 @@ public sealed class CapacityRuler : FrameworkElement
     public Brush NowBrush { get => (Brush)GetValue(NowBrushProperty); set => SetValue(NowBrushProperty, value); }
     public Brush StrongBrush { get => (Brush)GetValue(StrongBrushProperty); set => SetValue(StrongBrushProperty, value); }
     public Brush MutedBrush { get => (Brush)GetValue(MutedBrushProperty); set => SetValue(MutedBrushProperty, value); }
+    public Brush OutlineBrush { get => (Brush)GetValue(OutlineBrushProperty); set => SetValue(OutlineBrushProperty, value); }
+    /// <summary>The display face for the Now / Full charge / Design figures.</summary>
+    public FontFamily? DisplayFont { get => (FontFamily?)GetValue(DisplayFontProperty); set => SetValue(DisplayFontProperty, value); }
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
         new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
@@ -125,9 +131,9 @@ public sealed class CapacityRuler : FrameworkElement
             : $"Capacity in {Unit}: {string.Join(", ", parts)}");
     }
 
-    private FormattedText Text(string s, Brush brush, bool bold, double size = 11.5)
+    private FormattedText Text(string s, Brush brush, bool bold, double size = 11.5, bool display = false)
     {
-        var family = TextElement.GetFontFamily(this);
+        var family = display && DisplayFont is { } df ? df : TextElement.GetFontFamily(this);
         var typeface = new Typeface(family, FontStyles.Normal, bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
         return new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, brush,
             VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -136,8 +142,8 @@ public sealed class CapacityRuler : FrameworkElement
     /// <summary>A marker label: the name in bold, the value muted, ending at the marker line.</summary>
     private (FormattedText Name, FormattedText Value, double Width) Label(string name, string value)
     {
-        var n = Text(name + " ", StrongBrush, bold: true);
-        var v = Text(value, MutedBrush, bold: false);
+        var n = Text(name + "  ", MutedBrush, bold: false, size: 12);
+        var v = Text(value, StrongBrush, bold: true, size: 17, display: true);
         return (n, v, n.WidthIncludingTrailingWhitespace + v.Width);
     }
 
@@ -146,42 +152,36 @@ public sealed class CapacityRuler : FrameworkElement
         var w = ActualWidth;
         if (w < 40) return;
 
-        var scale = Design ?? Full ?? Remaining;
+        var scale = CellGeometry.Max(Design, Full, Remaining);
         if (scale is not > 0)
         {
             dc.DrawText(Text("Capacity not reported by this battery", MutedBrush, bold: false), new Point(0, BarTop - 2));
             return;
         }
         var max = scale.Value;
-        double X(double v) => Math.Round(Math.Clamp(v / max, 0, 1) * w);
+        // The scale runs along the cell body; the terminal cap sits past the design capacity.
+        var bw = w - BatteryCell.CapWidthFor(BarHeight) - 2;
+        double X(double v) => Math.Round(Math.Clamp(v / max, 0, 1) * bw);
 
-        // Track, the lost part hatched.
-        var bar = new Rect(0, BarTop, w, BarHeight);
-        var radius = BarHeight / 2;
-        dc.PushClip(new RectangleGeometry(bar, radius, radius));
-        dc.DrawRectangle(TrackBrush, null, bar);
-        var hatchPen = new Pen(HatchBrush, 1);
-        hatchPen.Freeze();
-        for (var x = -BarHeight; x < w; x += 6)
-            dc.DrawLine(hatchPen, new Point(x, BarTop + BarHeight), new Point(x + BarHeight, BarTop));
+        // The cell: track, the lost part hatched, full-charge and charge-now fills, outline, cap.
         var t = Progress;
         _paintedFull = Full is null ? 0 : Lerp(_fullFrom, _fullTo, t);
         _paintedNow = Remaining is null ? 0 : Lerp(_nowFrom, _nowTo, t);
-        if (Full is not null) dc.DrawRectangle(FullBrush, null, new Rect(0, BarTop, Math.Round(_paintedFull * w), BarHeight));
-        if (Remaining is not null) dc.DrawRectangle(NowBrush, null, new Rect(0, BarTop, Math.Round(_paintedNow * w), BarHeight));
-        dc.Pop();
+        BatteryCell.DrawCell(dc, (Full is null ? -1 : _paintedFull, _paintedNow, true), new Rect(0, BarTop, bw, BarHeight), Design is not null,
+            TrackBrush, HatchBrush, FullBrush, NowBrush, OutlineBrush);
 
-        // Ticks on a round step, about six across the scale.
-        var step = NiceStep(max / 6);
+        // Ticks on a round step, about five across the scale; up to the last reported value when the design is unknown.
+        var tickEnd = Design ?? max * 0.88;
+        var step = NiceStep(tickEnd / 5);
         var tickPen = new Pen(MutedBrush, 1);
         tickPen.Freeze();
         var lastLabelEnd = double.NegativeInfinity;
-        for (var v = 0.0; v <= max + 0.5; v += step)
+        for (var v = 0.0; v <= tickEnd + 0.5; v += step)
         {
-            var x = Math.Min(X(v), w - 0.5) + 0.5;
+            var x = Math.Min(X(v), bw - 1.5) + 0.5;
             dc.DrawLine(tickPen, new Point(x, TickTop), new Point(x, TickTop + TickHeight));
             var tl = Text(N(v), MutedBrush, bold: false, size: 11);
-            var left = v == 0 ? 0 : Math.Min(x - tl.Width / 2, w - tl.Width);
+            var left = v == 0 ? 0 : Math.Min(x - tl.Width / 2, bw - tl.Width);
             if (left > lastLabelEnd + 8)
             {
                 dc.DrawText(tl, new Point(left, TickLabelTop));
@@ -194,7 +194,7 @@ public sealed class CapacityRuler : FrameworkElement
         if (Remaining is { } r) markers.Add((X(r), "Now", N(r)));
         if (Full is { } f) markers.Add((X(f), "Full charge", N(f)));
         if (Design is { } d) markers.Add((X(d), "Design", $"{N(d)} {Unit}"));
-        else markers[^1] = (markers[^1].X, markers[^1].Name, $"{markers[^1].Value} {Unit}");
+        else if (markers.Count > 0) markers[^1] = (markers[^1].X, markers[^1].Name, $"{markers[^1].Value} {Unit}");
 
         var linePen = new Pen(StrongBrush, 1);
         linePen.Freeze();
@@ -214,18 +214,27 @@ public sealed class CapacityRuler : FrameworkElement
 
         foreach (var (x0, _) in labels)
         {
-            var x = Math.Min(x0, w - 0.5) + 0.5;
+            var x = Math.Min(x0, bw - 1.5) + 0.5;
             dc.DrawLine(linePen, new Point(x, fits ? 2 : LabelRowHeight), new Point(x, BarTop + BarHeight));
+        }
+
+        if (Design is null)
+        {
+            var note = Text("Design capacity not reported", MutedBrush, bold: false, size: 12);
+            var noteLeft = w - note.Width;
+            var labelsEnd = fits ? labels.Select(l => l.X).DefaultIfEmpty(0).Max() : labels.Sum(l => l.L.Width + 18);
+            if (noteLeft > labelsEnd + 16) dc.DrawText(note, new Point(noteLeft, LabelRowHeight - note.Height - 4));
         }
 
         if (fits)
         {
             foreach (var (x0, l) in labels)
             {
-                var x = Math.Min(x0, w - 0.5) + 0.5;
+                var x = Math.Min(x0, bw - 1.5) + 0.5;
                 var left = x - 5 - l.Width;
-                dc.DrawText(l.Name, new Point(left, 1));
-                dc.DrawText(l.Value, new Point(left + l.Name.WidthIncludingTrailingWhitespace, 1));
+                // Baselines aligned: the small name sits on the figure's baseline.
+                dc.DrawText(l.Value, new Point(left + l.Name.WidthIncludingTrailingWhitespace, 0));
+                dc.DrawText(l.Name, new Point(left, l.Value.Baseline - l.Name.Baseline));
             }
         }
         else
@@ -233,8 +242,8 @@ public sealed class CapacityRuler : FrameworkElement
             var cursor = 0.0;
             foreach (var (_, l) in labels)
             {
-                dc.DrawText(l.Name, new Point(cursor, 0));
                 dc.DrawText(l.Value, new Point(cursor + l.Name.WidthIncludingTrailingWhitespace, 0));
+                dc.DrawText(l.Name, new Point(cursor, l.Value.Baseline - l.Name.Baseline));
                 cursor += l.Width + 18;
             }
         }

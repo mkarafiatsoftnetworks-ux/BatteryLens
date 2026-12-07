@@ -28,9 +28,9 @@
     <SolidColorBrush x:Key="Nord.RulerFull" Color="#A9B6CA" />
     <SolidColorBrush x:Key="Nord.RulerNow" Color="#4C6E99" />
     <SolidColorBrush x:Key="Nord.RulerHatch" Color="#334C566A" />
-    <SolidColorBrush x:Key="Nord.RampWorn" Color="#99BF616A" />
-    <SolidColorBrush x:Key="Nord.RampFair" Color="#B3EBCB8B" />
-    <SolidColorBrush x:Key="Nord.RampGood" Color="#B3A3BE8C" />
+    <SolidColorBrush x:Key="Nord.RampWorn" Color="#BF616A" />
+    <SolidColorBrush x:Key="Nord.RampFair" Color="#EBCB8B" />
+    <SolidColorBrush x:Key="Nord.RampGood" Color="#A3BE8C" />
     <SolidColorBrush x:Key="Nord.DiffBack" Color="#1F5E81AC" />
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#2E3440" />
     <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#4C566A" />

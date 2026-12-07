@@ -20,6 +20,7 @@ public partial class App : Application
         };
 
         string? scenario = null;
+        var recording = false;
         var theme = AppTheme.Dark; // Nord dark is the app's own look; --theme light|system overrides it
 
         for (var i = 0; i < e.Args.Length; i++)
@@ -27,7 +28,13 @@ public partial class App : Application
             var arg = e.Args[i].ToLowerInvariant();
             var next = i + 1 < e.Args.Length ? e.Args[i + 1] : null;
 
-            if (arg == "--simulate" && next is not null)
+#if SIMULATION
+            if (arg == "--record")
+            {
+                // Demo footage: hide the simulation banner and the Data source picker.
+                recording = true;
+            }
+            else if (arg == "--simulate" && next is not null)
             {
                 scenario = next.ToLowerInvariant();
                 i++;
@@ -40,7 +47,9 @@ public partial class App : Application
                     scenario = null;
                 }
             }
-            else if (arg == "--theme" && next is not null)
+            else
+#endif
+            if (arg == "--theme" && next is not null)
             {
                 theme = next.ToLowerInvariant() switch
                 {
@@ -52,7 +61,7 @@ public partial class App : Application
             }
         }
 
-        var window = new MainWindow(scenario, theme);
+        var window = new MainWindow(scenario, theme, recording);
         MainWindow = window;
         window.Show();
     }

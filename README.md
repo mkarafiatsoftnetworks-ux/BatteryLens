@@ -6,7 +6,7 @@ It is built for laptops with more than one battery. On a Surface Book 3, for exa
 
 ![BatteryLens showing two batteries with the same model name](docs/screenshot.png)
 
-*The screenshot uses the built-in simulated data source ("Two batteries, same model"), which is why the yellow "Simulated data" banner is visible. So do the animations below.*
+*The screenshot and the animations below show demonstration data (two made-up packs of the same model), recorded from a developer build, because the PC they were made on has no battery. The released app has no demonstration mode: it only shows the batteries Windows reports.*
 
 **Switching between two packs of the same model.** The health marker and the capacity fills travel to the other battery's values; the serial number tells the packs apart.
 
@@ -130,9 +130,9 @@ These steps check the real hardware. They have not been run by the author of thi
 
 If a battery shows as **Stale** for a moment during detaching or attaching, that is expected: the device was still listed but did not answer. It should clear or disappear on the next refresh.
 
-## Trying it without battery hardware (simulation)
+## Developer builds: simulated batteries
 
-The **Data source** box in Settings (gear button) switches from **Real hardware** to simulated batteries, so the app can be tried on any PC, including a desktop. A yellow **Simulated data** banner stays visible whenever the data is not real.
+The released app reads real hardware only. Debug builds (and builds made with `-p:EnableSimulation=true`) add simulated batteries, so the app can be developed and tested on any PC, including a desktop. In those builds a **Data source** box appears in Settings (gear button), and a yellow **Simulated data** banner stays visible whenever the data is not real.
 
 | Scenario | Command-line key | What it shows |
 | --- | --- | --- |
@@ -145,14 +145,14 @@ The **Data source** box in Settings (gear button) switches from **Real hardware*
 
 The banner has **Detach / Attach** buttons for each simulated battery, and a **Slow reads (4 s)** box that makes every refresh take four seconds, so a battery can be detached while a refresh is in progress.
 
-A scenario can also be chosen at start-up:
+In a developer build, a scenario can also be chosen at start-up:
 
 ```
 BatteryLens.exe --simulate dual-same-model
 BatteryLens.exe --simulate missing-data --theme light
 ```
 
-`--theme` accepts `dark` (the default), `light` or `system` (follow Windows).
+`--theme` accepts `dark` (the default), `light` or `system` (follow Windows), in every build. `--record`, developer builds only, hides the banner and the Data source box; it was used for the demonstration footage above.
 
 ## Build
 
@@ -170,10 +170,10 @@ With that second method, `dotnet` is not on your PATH; use `& "$env:LOCALAPPDATA
 In PowerShell, from the repository root:
 
 ```powershell
-dotnet build BatteryLens.sln          # build everything
-dotnet test BatteryLens.sln           # run the automated tests
+dotnet build BatteryLens.sln          # build everything (Debug, with simulation)
+dotnet test BatteryLens.sln           # run the automated tests (Debug only: they use simulation)
 dotnet run --project src/BatteryLens.App -- --simulate dual-same-model   # run from source
-./build/publish.ps1                   # create dist/BatteryLens-1.0.0-win-x64.zip
+./build/publish.ps1                   # create dist/BatteryLens-1.1.0-win-x64.zip
 ```
 
 `build/make-icon.ps1` regenerates the app icon; it only needs to be run if the icon design changes.
@@ -192,7 +192,7 @@ build/                   publish and icon scripts
 Battery discovery and data collection are separate from the interface. Both data sources implement one interface, `IBatteryDataSource`:
 
 - `WindowsBatteryDataSource` uses only documented Windows interfaces: it lists battery devices with SetupAPI (`SetupDiGetClassDevs` and friends for the battery device interface class) and reads each one with `IOCTL_BATTERY_QUERY_TAG`, `IOCTL_BATTERY_QUERY_INFORMATION` and `IOCTL_BATTERY_QUERY_STATUS`. The overall charge comes from `GetSystemPowerStatus`. Each device is read on its own, so one failing battery does not stop the others.
-- `SimulatedBatteryDataSource` provides the scenarios listed above.
+- `SimulatedBatteryDataSource` provides the scenarios listed above. It is compiled only into developer builds (see `Directory.Build.props`).
 
 `BatteryMonitor` polls the data source on a background thread, tracks which batteries exist, assigns the labels, and reports additions, removals and failed reads. The window also listens for Windows device and power notifications and refreshes immediately when a battery arrives or leaves.
 

@@ -64,8 +64,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _applyTheme = applyTheme;
 
         var sources = new List<DataSourceOption> { new("Real hardware", null) };
+#if SIMULATION
         sources.AddRange(SimulatedBatteryDataSource.Scenarios.Select(s => new DataSourceOption($"Simulated: {s.Title}", s.Key)));
+#endif
         DataSources = sources;
+        _showDataSource = sources.Count > 1;
 
         Intervals =
         [
@@ -106,6 +109,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<ComparisonRowViewModel> ComparisonRows { get; } = [];
 
     public IReadOnlyList<DataSourceOption> DataSources { get; }
+
+    /// <summary>The Data source picker exists only in builds with simulation (development and tests).</summary>
+    public bool ShowDataSource { get => _showDataSource; set => Set(ref _showDataSource, value); }
+    private bool _showDataSource;
     public IReadOnlyList<IntervalOption> Intervals { get; }
     public IReadOnlyList<ThemeOption> Themes { get; }
 
@@ -130,6 +137,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>"4 fields differ: Serial number, Manufacture date, …" above the comparison.</summary>
     public string CompareSummary { get => _compareSummary; private set => Set(ref _compareSummary, value); }
+    /// <summary>The names of the differing fields, for the summary's tooltip and screen readers.</summary>
+    public string CompareDetail { get => _compareDetail; private set => Set(ref _compareDetail, value); }
+    private string _compareDetail = "";
 
     // ---- Selection ---------------------------------------------------------------------
 
@@ -149,7 +159,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsShowingDetails));
             OnPropertyChanged(nameof(SelectedTitle));
             OnPropertyChanged(nameof(SelectedSubtitle));
-            OnPropertyChanged(nameof(SelectedSerial));
+            OnPropertyChanged(nameof(SelectedSerial)); OnPropertyChanged(nameof(HasSelectedSerial));
             UpdateDetails();
         }
     }
@@ -181,6 +191,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The selected battery's serial number, or "not reported".</summary>
+    public bool HasSelectedSerial => !string.IsNullOrWhiteSpace(_selectedBattery?.State.Reading?.SerialNumber);
+
     public string SelectedSerial =>
         _selectedBattery?.State.Reading?.SerialNumber is { } sn && !string.IsNullOrWhiteSpace(sn) ? sn.Trim() : "not reported";
 
@@ -268,7 +280,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set
         {
             if (!Set(ref _slowReads, value)) return;
+#if SIMULATION
             if (_source is SimulatedBatteryDataSource sim) sim.ReadDelay = value ? SlowReadDelay : TimeSpan.Zero;
+#endif
         }
     }
 
@@ -315,7 +329,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _monitor.Updated -= OnMonitorUpdated;
             _monitor.Dispose();
         }
+#if SIMULATION
         if (_source is SimulatedBatteryDataSource oldSim) oldSim.Changed -= OnSimulationChanged;
+#endif
 
         Batteries.Clear();
         SelectedBattery = null;
@@ -337,6 +353,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EmptyText));
 
         SimSlots.Clear();
+#if SIMULATION
         if (_source is SimulatedBatteryDataSource sim)
         {
             sim.ReadDelay = _slowReads ? SlowReadDelay : TimeSpan.Zero;
@@ -347,12 +364,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 SimSlots.Add(new SimSlotViewModel(id, slot.Number, slot.Attached, new RelayCommand(() => ToggleSimSlot(id))));
             }
         }
+#endif
 
         _monitor = new BatteryMonitor(_source) { Interval = _selectedInterval.Interval };
         _monitor.Updated += OnMonitorUpdated;
         _monitor.Start();
     }
 
+#if SIMULATION
     private void ToggleSimSlot(string deviceId)
     {
         if (_source is not SimulatedBatteryDataSource sim) return;
@@ -373,6 +392,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // Same as a Windows device-change notification: read again straight away.
         RequestRefresh();
     }
+#endif
 
     /// <summary>
     /// Asks for a refresh without waiting. Used for Windows notifications. While paused, only a
@@ -469,13 +489,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (message is null && newlyStale.Count > 0)
             message = $"{string.Join(" and ", newlyStale)} did not respond. Showing the last reading, marked stale.";
 
+        ScaleCells();
+
         // 5. Header, status bar, detail rows.
         // A failed first read keeps "Looking for batteries…" instead of claiming there is none.
         if (update.SourceError is null || Batteries.Count > 0) _hasLoaded = true;
         NotifyListState();
         OnPropertyChanged(nameof(SelectedTitle));
         OnPropertyChanged(nameof(SelectedSubtitle));
-        OnPropertyChanged(nameof(SelectedSerial));
+        OnPropertyChanged(nameof(SelectedSerial)); OnPropertyChanged(nameof(HasSelectedSerial));
         OnPropertyChanged(nameof(CanCompare));
         if (_isComparing && !CanCompare) IsComparing = false;
 
@@ -499,6 +521,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         UpdateComparison();
     }
 
+    /// <summary>
+    /// Draws each card's cell to scale: the pack with the largest design capacity fills the
+    /// width, the others are shorter in proportion (never below a third, so they stay legible).
+    /// Packs reported in different units cannot be compared, so then every cell is full length.
+    /// </summary>
+    private void ScaleCells()
+    {
+        double? Size(BatteryItemViewModel b) => b.DesignCapacity ?? b.FullCapacity;
+        var sameUnit = Batteries.Select(b => b.CapacityUnit).Distinct().Count() <= 1;
+        var max = Batteries.Select(Size).Max() ?? 0;
+        foreach (var b in Batteries)
+            b.CellScale = sameUnit && max > 0 && Size(b) is { } v ? Math.Clamp(v / max, 0.34, 1) : 1;
+    }
+
     private void UpdateComparison()
     {
         if (!_isComparing)
@@ -513,12 +549,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         // Device IDs always differ between two devices, so they are left out of the sentence.
         var differing = rows.Where(r => r.Differs && r.Key != "deviceId").Select(r => r.Label).ToList();
-        CompareSummary = differing.Count switch
-        {
-            0 => "Identity and condition match on every field.",
-            1 => $"1 field differs: {differing[0]}.",
-            _ => $"{differing.Count} fields differ: {string.Join(", ", differing)}.",
-        };
+        var compared = rows.Count(r => r.Key != "deviceId");
+        CompareSummary = differing.Count == 0
+            ? "Identity and condition match on every field."
+            : $"{differing.Count} of {compared} fields differ, marked ≠";
+        CompareDetail = differing.Count == 0 ? "" : $"Differ: {string.Join(", ", differing)}.";
 
         var sameShape = ComparisonRows.Count == rows.Count;
         for (var i = 0; sameShape && i < rows.Count; i++)
@@ -726,6 +761,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _disposed = true;
         _monitor.Updated -= OnMonitorUpdated;
         _monitor.Dispose();
+#if SIMULATION
         if (_source is SimulatedBatteryDataSource sim) sim.Changed -= OnSimulationChanged;
+#endif
     }
 }
