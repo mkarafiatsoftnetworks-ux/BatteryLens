@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node tools/codex-imagegen.mjs:*)",
+      "PowerShell(node tools/codex-imagegen.mjs:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/dev-setup/worker-start.mjs\" guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
