@@ -1,4 +1,4 @@
-Status: ready to merge
+Status: merged ab05b77 2026-12-07
 Task: BatteryLens follows Shop Tools' handoff, model and workflow rules, with the scripts that enforce them
 Next: Mike's go to merge into main (no app code changes); after the merge, every new session and worker here reads AGENTS.md.
 
