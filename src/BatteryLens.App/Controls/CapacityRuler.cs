@@ -91,6 +91,8 @@ public sealed class CapacityRuler : FrameworkElement
     public static readonly DependencyProperty PlugBrushProperty = Reg(nameof(PlugBrush), typeof(Brush), Brushes.LightGreen);
     public static readonly DependencyProperty UnplugBrushProperty = Reg(nameof(UnplugBrush), typeof(Brush), Brushes.Khaki);
     public static readonly DependencyProperty DimBrushProperty = Reg(nameof(DimBrush), typeof(Brush), Brushes.Transparent);
+    public static readonly DependencyProperty LostProperty = Reg(nameof(Lost), typeof(string), "");
+    public static readonly DependencyProperty LostBrushProperty = Reg(nameof(LostBrush), typeof(Brush), Brushes.Khaki);
 
     /// <summary>+1 charging, -1 discharging, 0 neither: drives the chevron drift.</summary>
     public static readonly DependencyProperty FlowProperty = DependencyProperty.Register(nameof(Flow), typeof(int), typeof(CapacityRuler),
@@ -122,6 +124,9 @@ public sealed class CapacityRuler : FrameworkElement
     public Brush UnplugBrush { get => (Brush)GetValue(UnplugBrushProperty); set => SetValue(UnplugBrushProperty, value); }
     /// <summary>Laid over the parts of the bar outside the hovered figure.</summary>
     public Brush DimBrush { get => (Brush)GetValue(DimBrushProperty); set => SetValue(DimBrushProperty, value); }
+    /// <summary>Capacity lost to wear, for example "2,675 mWh · 11.8 %"; drawn at the right of the label row.</summary>
+    public string Lost { get => (string)GetValue(LostProperty); set => SetValue(LostProperty, value); }
+    public Brush LostBrush { get => (Brush)GetValue(LostBrushProperty); set => SetValue(LostBrushProperty, value); }
     public int Flow { get => (int)GetValue(FlowProperty); set => SetValue(FlowProperty, value); }
     public PowerPulse? Pulse { get => (PowerPulse?)GetValue(PulseProperty); set => SetValue(PulseProperty, value); }
 
@@ -187,6 +192,7 @@ public sealed class CapacityRuler : FrameworkElement
         if (Remaining is { } r) parts.Add($"now {N(r)}");
         if (Full is { } f) parts.Add($"full charge {N(f)}");
         if (Design is { } d) parts.Add($"design {N(d)}");
+        if (!string.IsNullOrEmpty(Lost)) parts.Add($"lost to wear {Lost}");
         AutomationProperties.SetName(this, parts.Count == 0
             ? "Capacity not reported"
             : $"Capacity in {Unit}: {string.Join(", ", parts)}");
@@ -290,14 +296,29 @@ public sealed class CapacityRuler : FrameworkElement
         // together, or a narrow window), all labels go on one legend line from the left instead,
         // and the marker lines start below it.
         var labels = markers.Select(m => (m.X, L: Label(m.Name, m.Value), m.Key)).ToList();
+
+        // "Lost to wear" keeps the right end of the label row. Marker labels that would reach into
+        // it switch to the legend line; if even the legend is too long, the lost figure is left out
+        // (the Wear row in the Condition table carries the same figure).
+        FormattedText? lostName = null, lostValue = null;
+        var lostLeft = w;
+        if (!string.IsNullOrEmpty(Lost))
+        {
+            lostName = Text("Lost to wear  ", MutedBrush, bold: false, size: 12);
+            lostValue = Text(Lost, LostBrush, bold: true, size: 16, display: true);
+            lostLeft = w - lostName.WidthIncludingTrailingWhitespace - lostValue.Width;
+        }
+
         var fits = true;
         var prevEnd = double.NegativeInfinity;
         foreach (var (x, l, _) in labels)
         {
             var left = x - 5 - l.Width;
-            if (left < 0 || left < prevEnd + 12) { fits = false; break; }
+            if (left < 0 || left < prevEnd + 12 || x - 5 > lostLeft - 20) { fits = false; break; }
             prevEnd = x;
         }
+        var legendEnd = labels.Count == 0 ? 0 : labels.Sum(l => l.L.Width + 18) - 18;
+        var showLost = lostValue is not null && (fits || legendEnd <= lostLeft - 20);
 
         foreach (var (x0, _, _) in labels)
         {
@@ -309,7 +330,7 @@ public sealed class CapacityRuler : FrameworkElement
         {
             var note = Text("Design capacity not reported", MutedBrush, bold: false, size: 12);
             var noteLeft = w - note.Width;
-            var labelsEnd = fits ? labels.Select(l => l.X).DefaultIfEmpty(0).Max() : labels.Sum(l => l.L.Width + 18);
+            var labelsEnd = fits ? labels.Select(l => l.X).DefaultIfEmpty(0).Max() : legendEnd + 18;
             if (noteLeft > labelsEnd + 16) dc.DrawText(note, new Point(noteLeft, LabelRowHeight - note.Height - 4));
         }
 
@@ -329,6 +350,14 @@ public sealed class CapacityRuler : FrameworkElement
                 DrawLabel(dc, l, cursor, key);
                 cursor += l.Width + 18;
             }
+        }
+
+        if (showLost)
+        {
+            // On the same baseline as the marker figures.
+            var baseline = labels.Count > 0 ? labels[0].L.Value.Baseline : lostValue!.Baseline;
+            dc.DrawText(lostName!, new Point(lostLeft, baseline - lostName!.Baseline));
+            dc.DrawText(lostValue!, new Point(lostLeft + lostName.WidthIncludingTrailingWhitespace, baseline - lostValue!.Baseline));
         }
     }
 

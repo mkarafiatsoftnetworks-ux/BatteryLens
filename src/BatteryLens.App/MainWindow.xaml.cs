@@ -61,14 +61,16 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
         };
 
-        // The detail table is two lists side by side over the same rows: Identity and Condition
-        // on the left, Live readings and Estimates on the right. Each is a filtered, grouped
-        // view; values change in place, so nothing is rebuilt on refresh.
-        LeftTable.ItemsSource = TableView(r => r.Group is BatteryDetails.GroupIdentity or BatteryDetails.GroupCondition);
-        RightTable.ItemsSource = TableView(r => r.Group is not (BatteryDetails.GroupIdentity or BatteryDetails.GroupCondition));
-        LeftTable.SelectionChanged += (_, _) => OnTableSelection(LeftTable, RightTable);
-        RightTable.SelectionChanged += (_, _) => OnTableSelection(RightTable, LeftTable);
-        foreach (var table in new[] { LeftTable, RightTable })
+        // Up front: four identity rows a tech copies into a ticket, and four condition rows. Every
+        // other row (device ID, the health and cycle rows the key figures already show, live
+        // readings, thresholds, estimates) sits in the Advanced diagnostics drawer. Each list is a
+        // filtered, grouped view over the same rows; values change in place.
+        LeftTable.ItemsSource = TableView(r => IdentityKeys.Contains(r.Key));
+        RightTable.ItemsSource = TableView(r => ConditionKeys.Contains(r.Key));
+        AdvancedTable.ItemsSource = TableView(r => !IdentityKeys.Contains(r.Key) && !ConditionKeys.Contains(r.Key));
+        _tables = new[] { LeftTable, RightTable, AdvancedTable };
+        foreach (var t in _tables) t.SelectionChanged += (sender, _) => OnTableSelection((ListBox)sender);
+        foreach (var table in _tables)
         {
             table.InputBindings.Add(new KeyBinding(_viewModel.CopyValueCommand, Key.C, ModifierKeys.Control));
             table.ContextMenu = BuildTableMenu();
@@ -90,6 +92,7 @@ public partial class MainWindow : Window
         // rows, and the serial under the title.
         Tables.SizeChanged += (_, e) => LayoutTables(e.NewSize.Width);
         HeroGrid.SizeChanged += (_, e) => LayoutHero(e.NewSize.Width);
+        PowerStrip.SizeChanged += (_, e) => LayoutPowerStrip(e.NewSize.Width);
 
         _deviceChangeDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _deviceChangeDebounce.Tick += (_, _) =>
@@ -124,10 +127,14 @@ public partial class MainWindow : Window
         return view;
     }
 
-    private void OnTableSelection(ListBox selected, ListBox other)
+    private static readonly HashSet<string> IdentityKeys = new() { "manufacturer", "serial", "chemistry", "mfgDate" };
+    private static readonly HashSet<string> ConditionKeys = new() { "wear", "advice", "design", "full" };
+    private ListBox[] _tables = Array.Empty<ListBox>();
+
+    private void OnTableSelection(ListBox selected)
     {
         if (selected.SelectedItem is not DetailRowViewModel row) return;
-        other.SelectedItem = null;
+        foreach (var other in _tables) if (other != selected) other.SelectedItem = null;
         _viewModel.SelectedDetail = row;
     }
 
@@ -152,6 +159,23 @@ public partial class MainWindow : Window
         Grid.SetRow(RightTable, stack ? 1 : 0);
         TableGap.Width = new GridLength(stack ? 0 : 40);
         TableRightColumn.Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+    }
+
+    /// <summary>Four telemetry readouts in a row; two by two when the panel is narrow. A hairline
+    /// separates readouts that sit side by side, never the first in a row.</summary>
+    private void LayoutPowerStrip(double width)
+    {
+        var columns = width < 620 ? 2 : 4;
+        if (PowerStrip.Columns == columns && PowerStrip.Tag is not null) return;
+        PowerStrip.Columns = columns;
+        PowerStrip.Tag = columns;
+        for (var i = 0; i < PowerStrip.Children.Count; i++)
+        {
+            if (PowerStrip.Children[i] is not Border cell) continue;
+            var first = i % columns == 0;
+            cell.BorderThickness = new Thickness(first ? 0 : 1, 0, 0, 0);
+            cell.Padding = new Thickness(first ? 0 : 22, i >= columns ? 14 : 0, 16, 0);
+        }
     }
 
     private bool? _heroStacked;
@@ -275,7 +299,7 @@ public partial class MainWindow : Window
                 // Selected and differing rows keep the window background, so their text stays
                 // WindowText on Window. Selection shows as the Highlight bar beside the row, and
                 // a differing Compare row by its Highlight "≠" mark.
-                "Nord.WindowBackground" or "Nord.Panel" or "Nord.Button" or "Nord.OnAccent" or "Nord.CautionBack"
+                "Nord.WindowBackground" or "Nord.Panel" or "Nord.Well" or "Nord.Button" or "Nord.OnAccent" or "Nord.CautionBack"
                     or "Nord.RulerTrack" or "Nord.Selected" or "Nord.DiffBack" or "SolidBackgroundFillColorBaseBrush"
                     or "SolidBackgroundFillColorSecondaryBrush" or "ControlFillColorDefaultBrush"
                     or "ControlFillColorInputActiveBrush" or "FocusStrokeColorInnerBrush" => back,

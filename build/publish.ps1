@@ -1,7 +1,7 @@
 # Builds the portable Windows x64 release:  dist/BatteryLens-<version>-win-x64.zip
 # Usage (PowerShell, from the repository root):  ./build/publish.ps1
 param(
-    [string]$Version = '1.2.1'
+    [string]$Version = '1.3.0'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -37,9 +37,16 @@ New-Item -ItemType Directory -Force $stage | Out-Null
     -p:Version=$Version `
     -o $stage -nologo
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+# WPF cannot open a window without its native libraries. An interrupted earlier publish can
+# leave build state that skips copying them, so check before zipping.
+$native = 'wpfgfx_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll'
+$missing = $native | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
+if ($missing) { throw "Native libraries missing from the release: $($missing -join ', '). Delete src\*\bin\Release and src\*\obj\Release, then run this script again." }
 
 Copy-Item (Join-Path $root 'README.md') $stage
 Copy-Item (Join-Path $root 'LICENSE') $stage
+# The bundled font is under the SIL Open Font License, which must travel with it.
+Copy-Item (Join-Path $root 'src\BatteryLens.App\Assets\Fonts\OFL-BatteryLensFigures.txt') $stage
 # The README shows docs/screenshot.png, so it travels with it.
 New-Item -ItemType Directory -Force (Join-Path $stage 'docs') | Out-Null
 Copy-Item (Join-Path $root 'docs\screenshot.png') (Join-Path $stage 'docs')

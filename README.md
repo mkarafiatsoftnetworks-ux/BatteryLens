@@ -1,6 +1,6 @@
 # BatteryLens
 
-BatteryLens is a small open-source Windows app that shows every internal battery in your PC, one at a time: its identity, health, capacity and live readings in a single compact table.
+BatteryLens is a small open-source Windows app that shows every internal battery in your PC, one at a time: its identity, health, capacity and live readings in one compact panel.
 
 It is built for laptops with more than one battery. On a Surface Book 3, for example, the battery in the screen and the battery in the keyboard base appear as two separate entries, even though both report the same model name.
 
@@ -19,6 +19,10 @@ It is built for laptops with more than one battery. On a Surface Book 3, for exa
 **Comparing both batteries.** One column per battery; identity and condition fields that differ are tinted and marked ≠.
 
 ![Compare turned on and off](docs/compare.gif)
+
+**Opening Advanced diagnostics.** The everyday readings stay in view; the device ID, exact health and cycle rows, live readings, thresholds and time estimates open in a drawer below them, grouped as before.
+
+![The Advanced diagnostics drawer opened and closed](docs/drawer.gif)
 
 **Unplugging and plugging in the charger.** On unplug, a shadow ebbs from the terminal back to the base, the outline flashes amber and the rate turns into a negative discharge rate. On plug-in, a light rises from the base to the terminal and the outline glows green. Chevrons in the charge fill keep drifting toward the terminal while charging and away from it while discharging. With Windows animations turned off, nothing moves: the chevrons stay still but point the right way, and the outline still changes colour.
 
@@ -41,18 +45,16 @@ Pick a battery in the list on the left. The right-hand panel shows, from the top
 
 - **The battery's name and serial number**, with a Copy button for the serial.
 - **Three large figures:** battery health with its verdict (Good, Fair or Replace) and a scale marked at 75 % and 80 %, the charge now with its state, and the cycle count.
-- **Rate, voltage and power source** in large figures, for example "Charge rate +6.40 W", "Voltage 7.91 V" and "Charger connected". Discharging shows in amber with a minus sign, for example "−9.80 W", and the power figure says "On battery".
-- **A capacity ruler:** one scale from zero to the design capacity, with the charge now and the full-charge capacity marked on it and the lost capacity hatched. Hover over Now, Full charge or Design to highlight the stretch of the bar that figure covers; hovering the bar works the other way round.
-- **A two-column table** of every reading, grouped as follows.
+- **A row of live readings:** charge or discharge rate, voltage, power source and temperature, for example "+6.40 W", "7.91 V", "Charger connected" and "33.1 °C". Discharging shows in amber with a minus sign, for example "−9.80 W", and the power figure says "On battery". In a narrow window the row becomes two by two.
+- **A capacity ruler:** one scale from zero to the design capacity, with the charge now and the full-charge capacity marked on it and the lost capacity hatched. Beside it, "Lost to wear" gives the lost capacity, for example "2,675 mWh · 11.8 %". Hover over Now, Full charge or Design to highlight the stretch of the bar that figure covers; hovering the bar works the other way round.
+- **Two short tables** with the readings people check most:
+  - **Identity:** manufacturer, serial number, chemistry and manufacture date.
+  - **Condition:** wear, a plain-language assessment (including when to consider a replacement), design capacity and full-charge capacity.
+- **Advanced diagnostics**, a drawer that is closed at first. Click its header to open it. It holds the Windows device ID, the exact health and cycle-count rows, the live readings (current charge, remaining capacity, state, voltage, rate and temperature), the estimates (time to empty, time to the low-battery warning, time to full) and the manufacturer's low and critical capacity thresholds.
 
+Every row in the tables and the drawer can be copied the same way. Copied and saved text always contains every row, whether the drawer is open or not.
 
-
-- **Identity:** the app's label (Battery 1, Battery 2, …), battery name, manufacturer, serial number, chemistry, manufacture date and the Windows device ID.
-- **Condition:** battery health, wear, a plain-language assessment (including when to consider a replacement), cycle count, design capacity and full-charge capacity.
-- **Live readings:** current charge, remaining capacity, state (charging, discharging, plugged in and not charging, fully charged), voltage, charge or discharge rate and temperature.
-- **Estimates and thresholds:** time to empty, time to the low-battery warning, time to full, and the manufacturer's low and critical capacity thresholds.
-
-Each battery card in the list shows the label, model and serial number, charge, health and state, so two packs of the same model can be told apart. State and health are always written out in words, and state has a battery icon, so neither depends on colour.
+Each battery card in the list shows the label, model and serial number, charge and health, a Good, Fair or Replace badge, the state, and the rate and voltage, so two packs of the same model can be told apart. State and health are always written out in words, and state has a battery icon, so neither depends on colour.
 
 The top-right corner shows whether the readings are live or paused and when they were last updated. At the foot of the battery list, kept apart from the per-battery figures, is **Windows overall charge, all batteries**. That is the single figure Windows shows in the taskbar. It is not a health reading and it is not any one battery's charge.
 
@@ -72,7 +74,7 @@ The top-right corner shows whether the readings are live or paused and when they
 
 Batteries are labelled **Battery 1**, **Battery 2**, … in the order Windows lists their devices. A battery keeps its label while the app is open, so a battery that is detached and attached again gets the same label back. Numbers are never reused while the app runs: if a different pack is fitted in place of one, it gets the next number, and the copied text then reads, for example, `Battery 3 (2 connected)`.
 
-BatteryLens does not call them "Screen" and "Keyboard Base". Windows offers no documented field that says where a battery physically sits, and guessing from the name or capacity would be wrong on some machines. To find out which is which, detach the base and see which entry disappears. The serial number and the Device ID row also identify each pack.
+BatteryLens does not call them "Screen" and "Keyboard Base". Windows offers no documented field that says where a battery physically sits, and guessing from the name or capacity would be wrong on some machines. To find out which is which, detach the base and see which entry disappears. The serial number and the Device ID row (under Advanced diagnostics) also identify each pack.
 
 ## How battery health is calculated
 
@@ -179,7 +181,7 @@ In PowerShell, from the repository root:
 dotnet build BatteryLens.sln          # build everything (Debug, with simulation)
 dotnet test BatteryLens.sln           # run the automated tests (Debug only: they use simulation)
 dotnet run --project src/BatteryLens.App -- --simulate dual-same-model   # run from source
-./build/publish.ps1                   # create dist/BatteryLens-1.2.1-win-x64.zip
+./build/publish.ps1                   # create dist/BatteryLens-1.3.0-win-x64.zip
 ```
 
 `build/make-icon.ps1` regenerates the app icon; it only needs to be run if the icon design changes.
@@ -187,6 +189,8 @@ dotnet run --project src/BatteryLens.App -- --simulate dual-same-model   # run f
 ## How it is put together
 
 **Stack: C#, WPF on .NET 10, published self-contained for win-x64.** The release folder carries its own .NET runtime, so it runs on any Windows 10/11 x64 PC with nothing installed first. WPF's built-in Fluent theme supplies the standard controls, which BatteryLens recolours with its own Nord palette, and its standard controls bring keyboard navigation, screen-reader support and per-monitor display scaling. The cost is size: about 54 MB zipped. No third-party libraries are used in the app.
+
+**Font:** the large figures, battery labels and headings use BatteryLens Figures, a modified copy of Saira Semi Condensed by the Saira Project Authors (Omnibus-Type). The digits were made equal in width so live values do not shift sideways as they change, and the font was renamed, as its licence requires for a changed copy. It is used under the SIL Open Font License 1.1; see `src/BatteryLens.App/Assets/Fonts/OFL-BatteryLensFigures.txt`. Other text uses Segoe UI Variable (or Segoe UI) from Windows.
 
 ```
 src/BatteryLens.Core/    battery discovery, reading, calculations, text formatting (no UI)

@@ -44,6 +44,9 @@ public sealed class BatteryItemViewModel : ObservableObject
     private string _voltageNumber = "—";
     private string _voltageUnit = "";
     private string _powerSource = "";
+    private string _temperatureNumber = "—";
+    private string _temperatureUnit = "";
+    private string _lostText = "";
     private string _cardPowerText = "";
 
     public BatteryItemViewModel(BatteryState state)
@@ -120,6 +123,10 @@ public sealed class BatteryItemViewModel : ObservableObject
     public string VoltageUnit { get => _voltageUnit; private set => Set(ref _voltageUnit, value); }
     /// <summary>"Charger connected" or "On battery", in words, so discharging never depends on colour or motion.</summary>
     public string PowerSource { get => _powerSource; private set => Set(ref _powerSource, value); }
+    public string TemperatureNumber { get => _temperatureNumber; private set => Set(ref _temperatureNumber, value); }
+    public string TemperatureUnit { get => _temperatureUnit; private set => Set(ref _temperatureUnit, value); }
+    /// <summary>"2,675 mWh · 12 %": design capacity the pack no longer holds; empty when unknown.</summary>
+    public string LostText { get => _lostText; private set => Set(ref _lostText, value); }
     /// <summary>"−9.80 W · 11.64 V" for the card.</summary>
     public string CardPowerText { get => _cardPowerText; private set => Set(ref _cardPowerText, value); }
 
@@ -199,6 +206,13 @@ public sealed class BatteryItemViewModel : ObservableObject
         else { RateNumber = "—"; RateUnit = ""; }
         if (r?.VoltageMillivolts is { } mv) { VoltageNumber = (mv / 1000.0).ToString("0.00", f); VoltageUnit = " V"; }
         else { VoltageNumber = "—"; VoltageUnit = ""; }
+        if (r?.TemperatureCelsius is { } t) { TemperatureNumber = t.ToString("0.0", f); TemperatureUnit = " °C"; }
+        else { TemperatureNumber = "—"; TemperatureUnit = ""; }
+        // Same wear figure as the Wear row, so the two never disagree in the last digit.
+        var wear = BatteryCalculations.WearPercent(r?.FullChargeCapacity, r?.DesignCapacity);
+        LostText = DesignCapacity is { } dc && FullCapacity is { } fc && fc < dc && wear is { } w
+            ? string.Format(f, "{0:N0} {1} · {2:0.0} %", dc - fc, CapacityUnit, w)
+            : "";
         CardPowerText = string.Join(" · ", new[]
         {
             RateNumber == "—" ? null : RateNumber + RateUnit,

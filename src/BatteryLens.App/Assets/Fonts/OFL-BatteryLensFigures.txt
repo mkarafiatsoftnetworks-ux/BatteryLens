@@ -1,8 +1,8 @@
-Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name "Saira".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
-
-This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
@@ -91,3 +91,10 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+---
+BatteryLensFigures-Medium.ttf and BatteryLensFigures-SemiBold.ttf are a Modified Version of Saira Semi Condensed
+(Medium, SemiBold), from https://github.com/google/fonts/tree/main/ofl/sairasemicondensed.
+Change: the ten digits are set to one shared width so live readings do not shift.
+As the Reserved Font Name "Saira" requires, the modified fonts are named "BatteryLens Figures".

@@ -3,6 +3,8 @@
     <!-- BatteryLens Nord dark (Polar Night): the Nord palette (nordtheme.com). Own keys first, then the
          Windows Fluent theme keys this window overrides so standard controls match. -->
     <SolidColorBrush x:Key="Nord.WindowBackground" Color="#2E3440" />
+    <!-- Recessed wells: the serial chip and the auto-refresh pill sit into the panel -->
+    <SolidColorBrush x:Key="Nord.Well" Color="#272C36" />
     <SolidColorBrush x:Key="Nord.Panel" Color="#C03B4252" />
     <SolidColorBrush x:Key="Nord.PanelBorder" Color="#22D8DEE9" />
     <SolidColorBrush x:Key="Nord.Rule" Color="#1CD8DEE9" />
